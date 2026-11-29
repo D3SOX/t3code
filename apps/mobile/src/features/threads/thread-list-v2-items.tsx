@@ -107,6 +107,7 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
   resolveSidebarRowLines,
+  sidebarRowShowsItem,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -649,6 +650,8 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   readonly environmentLabel: string | null;
   /** Drawn beside the label; ignored while the label is null. */
   readonly environmentMachine?: EnvironmentMachineKind;
+  /** Only its branch visibility applies; pending rows keep their own fixed shape. */
+  readonly rowLayout: SidebarRowLayout;
   readonly pane?: "screen" | "sidebar";
   /** Draws the "Unsent" divider above the first draft or queued row. */
   readonly showPendingDivider: boolean;
@@ -709,20 +712,25 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
     defaultMode: projectDefaults.defaultWorkspaceMode,
     defaultModeSettled: projectDefaults.defaultWorkspaceModeSettled,
   };
+  const showsBranch = sidebarRowShowsItem(props.rowLayout, "branch");
   const draftBranchRefs = useBranches({
     environmentId: pendingTask.environmentId,
     cwd:
-      isDraft && pendingDraftBranchNeedsRefs(pendingTask.draft, draftDefaults) ? projectCwd : null,
+      showsBranch && isDraft && pendingDraftBranchNeedsRefs(pendingTask.draft, draftDefaults)
+        ? projectCwd
+        : null,
   });
-  const branch = isDraft
-    ? resolvePendingDraftBranch({
-        draft: pendingTask.draft,
-        defaults: draftDefaults,
-        isGitRepo: draftBranchRefs.data?.isRepo ?? true,
-        branches: draftBranchRefs.data?.refs ?? [],
-        projectCwd,
-      })
-    : pendingTask.branch;
+  const branch = !showsBranch
+    ? null
+    : isDraft
+      ? resolvePendingDraftBranch({
+          draft: pendingTask.draft,
+          defaults: draftDefaults,
+          isGitRepo: draftBranchRefs.data?.isRepo ?? true,
+          branches: draftBranchRefs.data?.refs ?? [],
+          projectCwd,
+        })
+      : pendingTask.branch;
 
   const handleMenuAction = useCallback(
     ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) => {

@@ -412,6 +412,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         );
         return (
           <ThreadListV2PendingRow
+            rowLayout={rowLayout}
             pendingTask={item.pendingTask}
             selected={
               activeNewTask?.pendingKey === item.pendingTask.key ||
