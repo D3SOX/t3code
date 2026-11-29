@@ -70,51 +70,54 @@ export const SidebarHostPressureWarning = memo(function SidebarHostPressureWarni
   const hide = (choice: HostPressureHide) =>
     setDismissals((current) => hideHostPressure(current, strained, choice, Date.now()));
   return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="warning-outline"
-            size="xs"
-            data-host-pressure={strained.map((entry) => entry.environmentId).join(" ")}
-            className="w-full shrink-0 justify-start"
-          />
-        }
-      >
-        <TriangleAlertIcon />
-        <span className="min-w-0 truncate">{pillTitle}</span>
-      </PopoverTrigger>
-      <PopoverPopup side="top" align="start" padding="compact">
-        {only === null ? (
-          <MachinesDetails strained={strained} />
-        ) : (
-          <>
-            <KindExplanations
-              kinds={only.kinds}
-              pressure={only.pressure}
-              machineName={configs.size > 1 ? only.label : null}
+    // The notice floats over the thread list, so its translucent tint needs an opaque base.
+    <div className="shrink-0 rounded-md bg-sidebar">
+      <Popover>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="warning-outline"
+              size="xs"
+              data-host-pressure={strained.map((entry) => entry.environmentId).join(" ")}
+              className="w-full shrink-0 justify-start"
             />
-            <AgentList environmentId={only.environmentId} pressure={only.pressure} />
-          </>
-        )}
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 pt-2 text-xs">
-          <span className="text-muted-foreground">
-            <T>Dismiss notice</T>
-          </span>
-          {canHideHostPressureUntilClear(strained) ? (
-            <InlineButton onClick={() => hide("untilClear")}>
-              <T>Until it clears</T>
+          }
+        >
+          <TriangleAlertIcon />
+          <span className="min-w-0 truncate">{pillTitle}</span>
+        </PopoverTrigger>
+        <PopoverPopup side="top" align="start" padding="compact">
+          {only === null ? (
+            <MachinesDetails strained={strained} />
+          ) : (
+            <>
+              <KindExplanations
+                kinds={only.kinds}
+                pressure={only.pressure}
+                machineName={configs.size > 1 ? only.label : null}
+              />
+              <AgentList environmentId={only.environmentId} pressure={only.pressure} />
+            </>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 pt-2 text-xs">
+            <span className="text-muted-foreground">
+              <T>Dismiss notice</T>
+            </span>
+            {canHideHostPressureUntilClear(strained) ? (
+              <InlineButton onClick={() => hide("untilClear")}>
+                <T>Until it clears</T>
+              </InlineButton>
+            ) : null}
+            <InlineButton onClick={() => hide("hour")}>
+              <T>For 1 hour</T>
             </InlineButton>
-          ) : null}
-          <InlineButton onClick={() => hide("hour")}>
-            <T>For 1 hour</T>
-          </InlineButton>
-          <InlineButton onClick={() => hide("tomorrow")}>
-            <T>Until tomorrow</T>
-          </InlineButton>
-        </div>
-      </PopoverPopup>
-    </Popover>
+            <InlineButton onClick={() => hide("tomorrow")}>
+              <T>Until tomorrow</T>
+            </InlineButton>
+          </div>
+        </PopoverPopup>
+      </Popover>
+    </div>
   );
 });
 

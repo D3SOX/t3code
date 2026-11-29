@@ -470,6 +470,8 @@ it("a failed image-only first send of a new thread keeps the new draft", async (
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    // A background start hands the user a fresh draft, so the failure would show elsewhere.
+    startThreadsInBackground: false,
   });
   const draftId = DraftId.make("draft-image-only-interrupted");
   useComposerDraftStore
@@ -797,6 +799,44 @@ it("a rejected send leaves the timeline when a new draft was typed meanwhile", a
   await expect.element(page.getByText("Attachment 'sample.png' cannot be sent.")).toBeVisible();
   await expect.element(page.getByText("Failed prompt")).not.toBeInTheDocument();
   expect(editor.element().textContent).toContain("Next draft");
+});
+
+it("a rejected send puts its reply back into the empty composer", async () => {
+  const thread = threadWithHistory("rejected-reply", 1);
+  using _environment = installFakeEnvironment([thread], {
+    acceptCommands: true,
+    holdCommand: (command) => command.type === "message.dispatch",
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot brings its own router.
+    router: false,
+  });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  await page.getByRole("button", { name: "Reply to this response" }).first().click();
+  const replyBar = page.getByText("Replying to", { exact: true });
+  await expect.element(replyBar).toBeVisible();
+
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await userEvent.keyboard("Why?{Enter}");
+  await vi.waitFor(() =>
+    expect(dispatchedCommands().map((command) => command.type)).toContain("message.dispatch"),
+  );
+  await expect.element(replyBar).not.toBeInTheDocument();
+
+  await rejectPendingCommand("The provider is busy.");
+
+  await expect.element(page.getByText("The provider is busy.")).toBeVisible();
+  await expect.element(replyBar).toBeVisible();
+  expect(editor.element().textContent).toContain("Why?");
 });
 
 it("Enter on an empty prompt resumes an interrupted thread", async () => {
@@ -1387,11 +1427,18 @@ it("/clear with a still-compressing image offers to steer or queue during a runn
     .dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
 
   // Enter waits for the image and sends `/clear` with it to the agent, not as a local command.
-  await expect.element(page.getByRole("button", { name: /^(Steer|Queue) message$/ })).toBeVisible();
+  await expect
+    .element(
+      page.getByRole("button", {
+        name: /^(Steer message|Queue after (next tool call|current turn))$/,
+      }),
+    )
+    .toBeVisible();
   compressed.resolve();
 });
 
-it("the alternate steer shortcut sends the first queued message from an empty composer", async () => {
+// Ctrl+Enter only switches queue timing here, so the steer shortcut promotes the queued message.
+it("the steer shortcut sends the first queued message from an empty composer", async () => {
   const history = threadWithHistory("steer-first-queued", 3);
   const [active, first, second] = history.runs;
   const thread = {
@@ -1421,9 +1468,10 @@ it("the alternate steer shortcut sends the first queued message from an empty co
     // AppRoot brings its own router.
     router: false,
   });
-  await expect.element(page.getByRole("button", { name: "Send now" }).first()).toBeEnabled();
+  // A queued message steers into the active run, so its button reads Steer rather than Send now.
+  await expect.element(page.getByRole("button", { name: "Steer" }).first()).toBeEnabled();
   await page.getByTestId("composer-editor").click();
-  await userEvent.keyboard("{ControlOrMeta>}{Enter}{/ControlOrMeta}");
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}");
 
   await vi.waitFor(() => {
     expect(
@@ -1463,7 +1511,7 @@ it("picking /clear while editing a queued message does not arm a fresh session",
     router: false,
   });
   await page.getByRole("button", { name: "Edit queued message" }).click();
-  await expect.element(page.getByText("Editing in the composer")).toBeVisible();
+  await expect.element(page.getByText("Editing queued message:")).toBeVisible();
   const editor = page.getByTestId("composer-editor");
   await userEvent.click(editor);
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
@@ -1472,7 +1520,7 @@ it("picking /clear while editing a queued message does not arm a fresh session",
 
   // The queued edit owns the composer, as on mobile, so /clear must not arm the next send.
   expect(page.getByRole("option", { name: /^\/clear/ }).query()).toBeNull();
-  await expect.element(page.getByText("Editing in the composer")).toBeVisible();
+  await expect.element(page.getByText("Editing queued message:")).toBeVisible();
   await expect
     .element(page.getByText("Your next message starts a fresh session"))
     .not.toBeInTheDocument();

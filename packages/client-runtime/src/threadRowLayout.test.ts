@@ -9,6 +9,7 @@ import {
   setSidebarRowLineKept,
   setSidebarRowTokenForm,
   SIDEBAR_ROW_ITEMS,
+  sidebarRowShowsItem,
   storedSidebarRowLayout,
   withoutSidebarRowItem,
   type SidebarRowLayout,
@@ -151,6 +152,14 @@ describe("mobile thread row defaults", () => {
     const layout = resolveSidebarRowLayout({}, MOBILE_DEFAULT_STORED_LAYOUT);
     expect(ids(layout.top)).toEqual(["projectIcon", "title", "time"]);
     expect(storedSidebarRowLayout(layout, MOBILE_DEFAULT_STORED_LAYOUT)).toEqual({});
+  });
+
+  it("hides the branch until someone places it on a line", () => {
+    const layout = resolveSidebarRowLayout({}, MOBILE_DEFAULT_STORED_LAYOUT);
+    expect(sidebarRowShowsItem(layout, "branch")).toBe(false);
+    expect(sidebarRowShowsItem(moveSidebarRowToken(layout, "branch", "bottom", 0), "branch")).toBe(
+      true,
+    );
   });
 });
 
