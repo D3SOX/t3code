@@ -24,7 +24,6 @@ import {
   planComposerTurn,
   deriveComposerSendTitle,
   snapshotComposerSend,
-  cloneComposerImageForRetry,
   withMessageContext,
   makeThreadErrorSetter,
 } from "../ChatView.logic";
@@ -419,8 +418,6 @@ export function useComposerSend(input: ComposerSendInput) {
     reportFailure: false,
   });
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
-  const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
-  const addComposerDraftFiles = useComposerDraftStore((store) => store.addFiles);
   const setComposerDraftTerminalContexts = useComposerDraftStore(
     (store) => store.setTerminalContexts,
   );
@@ -1161,7 +1158,6 @@ export function useComposerSend(input: ComposerSendInput) {
       replyTo,
     });
     const {
-      images: composerImagesSnapshot,
       files: composerFilesSnapshot,
       attachments: composerAttachmentsSnapshot,
       terminalContexts: composerTerminalContextsSnapshot,
@@ -1970,40 +1966,9 @@ export function useComposerSend(input: ComposerSendInput) {
           );
           return;
         }
-        const restoredPrompt = [messageTextForSend, currentDraft?.prompt ?? ""]
-          .filter((text) => text.length > 0)
-          .join("\n\n");
-        setComposerDraftPrompt(composerDraftTarget, restoredPrompt);
-        addComposerDraftImages(
-          composerDraftTarget,
-          composerImagesSnapshot.map(cloneComposerImageForRetry),
-          {
-            allowDuplicates: true,
-            allowOverflow: true,
-          },
-        );
-        addComposerDraftFiles(composerDraftTarget, composerFilesSnapshot, {
-          allowDuplicates: true,
-          allowOverflow: true,
-          appendReference: false,
-        });
-        setComposerDraftTerminalContexts(composerDraftTarget, [
-          ...composerTerminalContextsSnapshot,
-          ...(currentDraft?.terminalContexts ?? []),
-        ]);
-        setComposerDraftPreviewAnnotations(composerDraftTarget, [
-          ...composerPreviewAnnotationsSnapshot,
-          ...(currentDraft?.previewAnnotations ?? []),
-        ]);
-        setComposerDraftReviewComments(composerDraftTarget, [
-          ...composerReviewCommentsSnapshot,
-          ...(currentDraft?.reviewComments ?? []),
-        ]);
-        setComposerDraftThreadContexts(composerDraftTarget, [
-          ...composerThreadContextsSnapshot,
-          ...(currentDraft?.threadContexts ?? []),
-        ]);
-        if (currentRouteThreadKeyRef.current === routeThreadKey) promptRef.current = restoredPrompt;
+        restoreComposerDraft(composerDraftTarget, sendSnapshot);
+        if (currentRouteThreadKeyRef.current === routeThreadKey)
+          promptRef.current = sendSnapshot.draftText;
         setThreadError(
           threadIdForSend,
           thrownErrorMessage(error, m) ?? m(msg("Failed to send message.")),
