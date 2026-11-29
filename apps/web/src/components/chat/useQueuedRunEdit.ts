@@ -219,6 +219,7 @@ function useEditQueuedRunCommand() {
 export function useQueuedRunEdit(input: {
   readonly environmentId: EnvironmentId;
   readonly routeThreadRef: ScopedThreadRef;
+  readonly currentRouteThreadKeyRef: { readonly current: string | null };
   readonly threadDraftTarget: ComposerThreadTarget;
   readonly activeThreadId: ThreadId | null;
   readonly serverProjection: ThreadStructure | null;
@@ -232,6 +233,7 @@ export function useQueuedRunEdit(input: {
   const {
     environmentId,
     routeThreadRef,
+    currentRouteThreadKeyRef,
     threadDraftTarget,
     activeThreadId,
     serverProjection,
@@ -245,6 +247,7 @@ export function useQueuedRunEdit(input: {
   const cancelQueuedRunCommand = useAtomCommand(threadEnvironment.cancelQueuedRun, {
     reportFailure: false,
   });
+  const cancelEditedQueuedRun = useAtomCommand(threadEnvironment.cancelQueuedRun);
   const currentThreadIdRef = useRef(activeThreadId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Publishes the committed thread for asynchronous queue commands to reject navigation races.
   useEffect(() => {
@@ -275,6 +278,17 @@ export function useQueuedRunEdit(input: {
       : attachmentContextIdsForRecord(editing.context, attachment).filter((contextId) =>
           originalReferencedContextIds!.has(contextId),
         );
+  // A stash entry holds only the draft, so it must hold everything a save would keep: thread and
+  // machine records and the referenced reply live in the draft; any other kept record does not.
+  const canMoveEditToStash =
+    editing !== null &&
+    editing.existingAttachments.length === 0 &&
+    (editing.context?.records ?? []).every(
+      (record) =>
+        isDraftOwnedRecord(record) ||
+        "attachmentId" in record ||
+        (record.kind === "response" && originalReferencedContextIds!.has(record.contextId)),
+    );
   const editingAttachments =
     editing === null
       ? null
@@ -297,7 +311,9 @@ export function useQueuedRunEdit(input: {
           }));
 
   const focusComposerSoon = () => {
-    window.requestAnimationFrame(() => composerRef.current?.focusAtEnd());
+    window.requestAnimationFrame(() => {
+      if (currentRouteThreadKeyRef.current === editKey) composerRef.current?.focusAtEnd();
+    });
   };
   const clearEditDraft = (runId: RunId) => {
     const target = queuedRunEditDraftId(routeThreadRef, runId);
@@ -464,6 +480,25 @@ export function useQueuedRunEdit(input: {
     focusComposerSoon();
   };
   const cancelEdit = useStableCallback(cancelEditingQueuedRun);
+  // The stash already holds the edit. Ending it first keeps the cancelled run from reading as an
+  // outside change; the queue stays paused server-side until the cancel lands, so it cannot start.
+  const removeEditedRun = useStableCallback(async () => {
+    if (editing === null || saveInFlightRef.current) return;
+    const { threadId, runId, originalText } = editing;
+    clearEditDraft(runId);
+    queuedRunEdits.end(editKey);
+    focusComposerSoon();
+    // Blocks a new edit until the pause is settled, so the recovery cannot unpause it.
+    saveInFlightRef.current = true;
+    const result = await cancelEditedQueuedRun({ environmentId, input: { threadId, runId } });
+    // With no edit left open, a failed cancel would hold the paused queue forever.
+    if (result._tag === "Failure")
+      await editQueuedRunCommand({
+        environmentId,
+        input: { threadId, runId, text: originalText, editing: false },
+      });
+    saveInFlightRef.current = false;
+  });
   const removeQueuedRun = async (request: EditQueuedRunRequest) => {
     if (activeThreadId === null || editing !== null || saveInFlightRef.current) return;
     const input = {
@@ -614,6 +649,7 @@ export function useQueuedRunEdit(input: {
       queued === undefined ||
       workflow.activeRun === null ||
       !workflow.canPromoteToSteer ||
+      queued.stopBlocksPromotion ||
       (queued.run.freshContext === true && !workflow.promoteSkipsCompaction)
     ) {
       return;
@@ -714,10 +750,12 @@ export function useQueuedRunEdit(input: {
     if (error !== null) return;
     if (changedAfterSave) return;
     releaseDraftAttachments(newAttachments);
-    promptRef.current = "";
     clearEditDraft(editing.runId);
-    composerRef.current?.resetCursorState();
-    focusComposerSoon();
+    if (currentRouteThreadKeyRef.current === editKey) {
+      promptRef.current = "";
+      composerRef.current?.resetCursorState();
+      focusComposerSoon();
+    }
     // A plain submit means "Update queued message"; only the opposite-action shortcut or
     // modifier-click asks to steer, as it does for a new follow-up.
     if (submission?.submissionIntent === "alternate" && submission.dispatchMode === "steer") {
@@ -735,6 +773,8 @@ export function useQueuedRunEdit(input: {
     beginEdit,
     removeQueuedRun,
     cancelEdit,
+    canMoveEditToStash,
+    removeEditedRun,
     removeEditingAttachment,
     restoreEditingAttachment,
     saveEdit,

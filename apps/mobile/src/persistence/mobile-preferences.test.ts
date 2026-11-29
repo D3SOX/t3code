@@ -34,7 +34,6 @@ describe("environment identification preferences", () => {
   });
   it.each([true, false])("retains thread preferences %s", (enabled) => {
     const preferences = {
-      sidebarShowThreadBranches: enabled,
       skipThreadUnpinConfirmation: enabled,
     };
     expect(sanitizePreferences(preferences)).toEqual(preferences);

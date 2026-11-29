@@ -49,7 +49,6 @@ This is my fork of [T3 Code](https://github.com/pingdotgg/t3code). It stays in s
 ## Appearance
 
 - **T3 Code Dim.** This theme in Settings → Appearance brings back the old gray dark colors on every client.
-- **Thread branches.** Thread rows show their branch. Turn off Show thread branches in Settings → Appearance for slimmer rows and more room for titles.
 - **Legacy controls.** On web and desktop, the Build/Plan toggle, plan commands, and the round context-window indicator are opt-in settings in Labs → Legacy.
 - **Environment artwork.** On mobile, the app header shows Nightly sky or Dev blueprint artwork. Switch to a pill or turn it off in Settings → Appearance → Environment identification.
 

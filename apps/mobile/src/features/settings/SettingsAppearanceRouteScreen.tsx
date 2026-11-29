@@ -1,10 +1,4 @@
 import { useGT } from "gt-react-native";
-import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
-import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { SettingsSection } from "./components/SettingsSection";
-import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { Platform } from "react-native";
 import { AndroidNavigationAppearanceSection } from "./appearance/sections/AndroidNavigationAppearanceSection";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -35,7 +29,6 @@ export function SettingsAppearanceRouteScreen() {
       >
         <ThemeAppearanceSection />
         <EnvironmentIdentificationSection />
-        <ThreadDisplaySettingsSection />
         {Platform.OS === "android" ? <AndroidNavigationAppearanceSection /> : null}
         <TextAppearanceSection />
         <TerminalAppearanceSection />
@@ -43,25 +36,5 @@ export function SettingsAppearanceRouteScreen() {
         <ToolCallsAppearanceSection />
       </ScrollView>
     </SettingsScreen>
-  );
-}
-
-function ThreadDisplaySettingsSection() {
-  const gt = useGT();
-  const savePreferences = useAtomCommand(saveMobilePreferences);
-  const preferences = useAtomValue(mobilePreferencesAtom);
-  const showThreadBranches =
-    !AsyncResult.isSuccess(preferences) || preferences.value.sidebarShowThreadBranches !== false;
-
-  return (
-    <SettingsSection title={gt("Thread display")}>
-      <SettingsSwitchRow
-        icon="arrow.triangle.branch"
-        label={gt("Show thread branches")}
-        subtitle={gt("Turn off for more compact thread rows.")}
-        value={showThreadBranches}
-        onValueChange={(value) => savePreferences({ sidebarShowThreadBranches: value })}
-      />
-    </SettingsSection>
   );
 }
