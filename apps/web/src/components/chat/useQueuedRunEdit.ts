@@ -480,15 +480,21 @@ export function useQueuedRunEdit(input: {
     focusComposerSoon();
   };
   const cancelEdit = useStableCallback(cancelEditingQueuedRun);
-  // The edit keeps the queue paused, so remove the run before ending the edit; it cannot start first.
+  // The stash already holds the edit. Ending it first keeps the cancelled run from reading as an
+  // outside change; the queue stays paused server-side until the cancel lands, so it cannot start.
   const removeEditedRun = useStableCallback(async () => {
     if (editing === null || saveInFlightRef.current) return;
-    const { threadId, runId } = editing;
-    const result = await cancelEditedQueuedRun({ environmentId, input: { threadId, runId } });
-    if (result._tag === "Failure") return;
+    const { threadId, runId, originalText } = editing;
     clearEditDraft(runId);
     queuedRunEdits.end(editKey);
     focusComposerSoon();
+    const result = await cancelEditedQueuedRun({ environmentId, input: { threadId, runId } });
+    // With no edit left open, a failed cancel would hold the paused queue forever.
+    if (result._tag === "Failure")
+      await editQueuedRunCommand({
+        environmentId,
+        input: { threadId, runId, text: originalText, editing: false },
+      });
   });
   const removeQueuedRun = async (request: EditQueuedRunRequest) => {
     if (activeThreadId === null || editing !== null || saveInFlightRef.current) return;
