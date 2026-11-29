@@ -488,6 +488,8 @@ export function useQueuedRunEdit(input: {
     clearEditDraft(runId);
     queuedRunEdits.end(editKey);
     focusComposerSoon();
+    // Blocks a new edit until the pause is settled, so the recovery cannot unpause it.
+    saveInFlightRef.current = true;
     const result = await cancelEditedQueuedRun({ environmentId, input: { threadId, runId } });
     // With no edit left open, a failed cancel would hold the paused queue forever.
     if (result._tag === "Failure")
@@ -495,6 +497,7 @@ export function useQueuedRunEdit(input: {
         environmentId,
         input: { threadId, runId, text: originalText, editing: false },
       });
+    saveInFlightRef.current = false;
   });
   const removeQueuedRun = async (request: EditQueuedRunRequest) => {
     if (activeThreadId === null || editing !== null || saveInFlightRef.current) return;
