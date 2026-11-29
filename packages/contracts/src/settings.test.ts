@@ -357,17 +357,6 @@ describe("ClientSettings quit confirmation", () => {
 });
 
 describe("ClientSettings sidebar", () => {
-  it("shows thread branches by default and persists a compact opt-out", () => {
-    expect(decodeClientSettings({}).sidebarShowThreadBranches).toBe(true);
-    const settings = decodeClientSettings({ sidebarShowThreadBranches: false });
-    expect(decodeClientSettings(encodeClientSettings(settings)).sidebarShowThreadBranches).toBe(
-      false,
-    );
-    expect(decodeClientSettingsPatch({ sidebarShowThreadBranches: false })).toEqual({
-      sidebarShowThreadBranches: false,
-    });
-  });
-
   it("confirms unpinning by default and preserves explicit confirmation opt-outs", () => {
     expect(decodeClientSettings({ confirmThreadUnpin: false }).skipThreadUnpinConfirmation).toBe(
       false,

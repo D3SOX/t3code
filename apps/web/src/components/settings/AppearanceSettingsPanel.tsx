@@ -38,6 +38,7 @@ import { AdvancedSettings } from "./AdvancedSettings";
 import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
+import { SidebarRowLayoutRow } from "./SidebarRowLayoutRow";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
   artwork: msg("Artwork"),
@@ -174,36 +175,6 @@ export function AppearanceSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="appearance-interface" title={gt("Interface")}>
-        <SettingsRow
-          {...searchableSetting("sidebar-thread-branches")}
-          description={gt(
-            "Turn off to make sidebar threads more compact. Branch names remain in hover details.",
-          )}
-          resetAction={
-            settings.sidebarShowThreadBranches !==
-            DEFAULT_UNIFIED_SETTINGS.sidebarShowThreadBranches ? (
-              <SettingResetButton
-                ariaLabel={gt("Reset thread branches to default")}
-                onClick={() =>
-                  updateSettings({
-                    sidebarShowThreadBranches: DEFAULT_UNIFIED_SETTINGS.sidebarShowThreadBranches,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Switch
-              checked={settings.sidebarShowThreadBranches}
-              onCheckedChange={(checked) =>
-                updateSettings({
-                  sidebarShowThreadBranches: checked,
-                })
-              }
-              aria-label={gt("Show thread branches")}
-            />
-          }
-        />
         <SettingsRow
           {...searchableSetting("setting-appearance-contrast")}
           description={gt("Adjust the contrast of colors and borders across the interface.")}
@@ -381,6 +352,7 @@ export function AppearanceSettingsPanel() {
           }
         />
         <ThreadDetailsItemsRow />
+        <SidebarRowLayoutRow />
         <SettingsRow
           {...searchableSetting("effort-display")}
           description={gt(
