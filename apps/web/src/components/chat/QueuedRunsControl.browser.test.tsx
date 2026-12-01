@@ -158,6 +158,50 @@ it("previews assistant quotes as readable text and preserves the citation when e
   );
 });
 
+it("shows assistant quotes as citation chips in an expanded agent message", async () => {
+  setup();
+  const quotedText = "Cache the parsed config per worktree.";
+  const quote = serializeAssistantCitation({
+    version: 1,
+    environmentId: EnvironmentId.make("environment:linked"),
+    threadId: ThreadId.make("thread:test"),
+    messageId: MessageId.make("message:assistant"),
+    text: quotedText,
+    start: 0,
+    end: quotedText.length,
+    prefix: "",
+    suffix: "",
+  });
+  const text = `Review finished.\n\n${quote}`;
+  state.projection = { projection: { messages: [] } };
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:agent", userMessageId: "run:agent:message" },
+        text,
+        attachments: [],
+        message: {
+          id: "run:agent:message",
+          role: "user",
+          createdAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+          text,
+          createdBy: "agent",
+          creationSource: "provider",
+          senderThreadId: "thread:lead",
+        },
+      },
+    ],
+  };
+  await using _screen = await renderQueue();
+
+  await page.getByRole("button", { name: /Release lead/ }).click();
+  await expect
+    .element(page.getByRole("link", { name: `View cited assistant text: ${quotedText}` }))
+    .toBeVisible();
+});
+
 it("shows who sent a queued message and folds automation and agent prompts", async () => {
   setup();
   const message = (id: string, fields: Record<string, unknown>) => ({
