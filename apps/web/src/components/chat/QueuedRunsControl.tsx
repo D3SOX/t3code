@@ -2,6 +2,7 @@ import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-mes
 import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { AssistantCitationChip } from "./AssistantCitationChip";
 import { GuestMessageName } from "./guestMessageStyle";
 import {
   FoldedMessageHeader,
@@ -14,7 +15,10 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
+import {
+  assistantCitationsToPlainText,
+  collectAssistantCitations,
+} from "@t3tools/shared/assistantCitations";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import {
   isAttachmentOnlyBootstrapPrompt,
@@ -335,13 +339,12 @@ export function QueuedRunsControl({
         <ComposerBanner.Scroll className={cn("max-h-32", !expanded && "hidden")}>
           <ComposerBanner.Children render={<ol />} id={queueListId}>
             {items.map((item) => {
-              const previewText = isAttachmentOnlyBootstrapPrompt(item.text)
+              const messageText = isAttachmentOnlyBootstrapPrompt(item.text)
                 ? ""
-                : assistantCitationsToPlainText(
-                    composerFileLinksToPlainText(
-                      replaceComposerContextReferences(item.text, (reference) => reference.label),
-                    ),
+                : composerFileLinksToPlainText(
+                    replaceComposerContextReferences(item.text, (reference) => reference.label),
                   ).trim();
+              const previewText = assistantCitationsToPlainText(messageText).trim();
               const rowRunId = item.runId;
               const rowServerIndex = item.serverIndex;
               const isEditing = rowRunId !== null && rowRunId === props.editingRunId;
@@ -460,7 +463,7 @@ export function QueuedRunsControl({
                       <QueuedMessage
                         environmentId={props.environmentId}
                         message={item.message}
-                        previewText={previewText}
+                        previewText={messageText}
                         thumbnails={item.thumbnails}
                         isEditing={isEditing}
                         timestampFormat={props.timestampFormat}
@@ -652,6 +655,20 @@ export function QueuedRunsControl({
   );
 }
 
+function QueuedMessageText({ text }: { readonly text: string }) {
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const { citation, start, end } of collectAssistantCitations(text)) {
+    parts.push(
+      text.slice(cursor, start),
+      <AssistantCitationChip key={start} citation={citation} />,
+    );
+    cursor = end;
+  }
+  parts.push(text.slice(cursor));
+  return <p className="whitespace-pre-wrap wrap-anywhere">{parts}</p>;
+}
+
 type QueuedRunMessage = NonNullable<
   NonNullable<ReturnType<typeof deriveThreadQueueWorkflowState>>["queuedRuns"][number]["message"]
 >;
@@ -681,13 +698,17 @@ function QueuedMessage(props: {
     props.message?.linkedSender?.environmentId ?? null,
   );
   const senderTitle = senderShell?.title.trim() || props.message?.linkedSender?.title.trim();
+  const summaryText =
+    attribution === "automation" || attribution === "agent"
+      ? assistantCitationsToPlainText(props.previewText).trim()
+      : "";
   const fold =
     attribution === "automation"
       ? {
           icon: CalendarClockIcon,
           label: gt("Automation"),
           fitLabel: true,
-          summary: taskTitle ?? props.previewText.split(/\r?\n/, 1)[0] ?? "",
+          summary: taskTitle ?? summaryText.split(/\r?\n/, 1)[0] ?? "",
         }
       : attribution === "agent"
         ? {
@@ -696,7 +717,7 @@ function QueuedMessage(props: {
               senderTitle ||
               gt("Agent", { $context: "fallback name of the agent that sent a message" }),
             fitLabel: !senderTitle,
-            summary: props.previewText.split(/\r?\n/).find((line) => line.trim()) ?? "",
+            summary: summaryText.split(/\r?\n/).find((line) => line.trim()) ?? "",
           }
         : null;
   const bodyVisible = fold === null || expanded;
@@ -755,9 +776,7 @@ function QueuedMessage(props: {
               </span>
             ) : null}
             {/* In full, like a sent turn: a queued message is read before it is sent. */}
-            {props.previewText ? (
-              <p className="whitespace-pre-wrap wrap-anywhere">{props.previewText}</p>
-            ) : null}
+            {props.previewText ? <QueuedMessageText text={props.previewText} /> : null}
           </div>
         ) : null}
       </div>

@@ -277,7 +277,10 @@ describe("evaluatePullRequestWatch", () => {
         detail({ checks: [check("lint", "success"), check("gated", "failure")] }),
         noRemarks,
       ).changes,
-      [{ kind: "checks-failed", failed: [check("gated", "failure")] }],
+      [
+        { kind: "checks-failed", failed: [check("gated", "failure")] },
+        { kind: "checks-finished", passed: 1, failing: [check("gated", "failure")] },
+      ],
     );
   });
 
@@ -596,11 +599,40 @@ describe("evaluatePullRequestWatch", () => {
     assert.deepEqual(evaluatePullRequestWatch(report.next, finished, noRemarks).changes, []);
   });
 
+  // regression: #46387 a failure first seen after every check finished never said CI was done
+  it.each([true, false])(
+    "says the checks finished when a failure is first seen with nothing running (required: %s)",
+    (required) => {
+      const gated = (name: string, status: PullRequestCheck["status"]) => ({
+        ...check(name, status),
+        required,
+      });
+      const macos = gated("macos", "failure");
+      const running = evaluatePullRequestWatch(
+        watch(),
+        detail({ checks: [gated("macos", "pending"), gated("windows", "pending")] }),
+        noRemarks,
+      );
+      assert.deepEqual(running.changes, []);
+
+      const done = detail({ checks: [macos, gated("windows", "success")] });
+      const finished = evaluatePullRequestWatch(running.next, done, noRemarks);
+      assert.deepEqual(finished.changes, [
+        { kind: "checks-failed", failed: [macos] },
+        { kind: "checks-finished", passed: 1, failing: [macos] },
+      ]);
+      assert.deepEqual(evaluatePullRequestWatch(finished.next, done, noRemarks).changes, []);
+    },
+  );
+
   it("deduplicates failed completion across empty reads, reruns, later checks, and pushes", () => {
     const failed = check("lint", "failure");
     const finished = detail({ checks: [failed, check("test", "success")] });
     const reported = evaluatePullRequestWatch(watch(), finished, noRemarks);
-    assert.equal(reported.changes.length, 1);
+    assert.deepEqual(reported.changes, [
+      { kind: "checks-failed", failed: [failed] },
+      { kind: "checks-finished", passed: 1, failing: [failed] },
+    ]);
     const unreadable = evaluatePullRequestWatch(reported.next, detail({ checks: [] }), noRemarks);
     assert.deepEqual(
       evaluatePullRequestWatch(
@@ -630,7 +662,10 @@ describe("evaluatePullRequestWatch", () => {
       { ...finished, headSha: "bbbbbbbbbb" },
       noRemarks,
     );
-    assert.deepEqual(pushed.changes, [{ kind: "checks-failed", failed: [failed] }]);
+    assert.deepEqual(pushed.changes, [
+      { kind: "checks-failed", failed: [failed] },
+      { kind: "checks-finished", passed: 1, failing: [failed] },
+    ]);
     assert.deepEqual(
       evaluatePullRequestWatch(pushed.next, { ...finished, headSha: "bbbbbbbbbb" }, noRemarks)
         .changes,

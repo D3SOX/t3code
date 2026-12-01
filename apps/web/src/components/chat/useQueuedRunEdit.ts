@@ -82,6 +82,7 @@ import {
   restoreQueuedMessage,
 } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
+import type { QueuedMessageStashMove } from "./useComposerStash";
 
 interface EditingQueuedRun {
   readonly threadId: ThreadId;
@@ -93,6 +94,7 @@ interface EditingQueuedRun {
   readonly originalAttachments: ReadonlyArray<ChatAttachment>;
   readonly existingAttachments: ReadonlyArray<ChatAttachment>;
   readonly context?: OrchestrationMessageContext | undefined;
+  readonly originalReplyContextId?: ResponseContextRecord["contextId"] | undefined;
 }
 
 // Keyed by the route thread, so an edit survives navigating away and back.
@@ -287,7 +289,7 @@ export function useQueuedRunEdit(input: {
       (record) =>
         isDraftOwnedRecord(record) ||
         "attachmentId" in record ||
-        (record.kind === "response" && originalReferencedContextIds!.has(record.contextId)),
+        (record.kind === "response" && record.contextId === editing.originalReplyContextId),
     );
   const editingAttachments =
     editing === null
@@ -399,6 +401,7 @@ export function useQueuedRunEdit(input: {
         originalAttachments: request.attachments,
         existingAttachments: request.attachments,
         context,
+        originalReplyContextId: reply?.contextId,
       },
       {
         runs: makeQueuedRunsAtom({
@@ -480,24 +483,46 @@ export function useQueuedRunEdit(input: {
     focusComposerSoon();
   };
   const cancelEdit = useStableCallback(cancelEditingQueuedRun);
-  // The stash already holds the edit. Ending it first keeps the cancelled run from reading as an
-  // outside change; the queue stays paused server-side until the cancel lands, so it cannot start.
-  const removeEditedRun = useStableCallback(async () => {
-    if (editing === null || saveInFlightRef.current) return;
-    const { threadId, runId, originalText } = editing;
-    clearEditDraft(runId);
-    queuedRunEdits.end(editKey);
-    focusComposerSoon();
-    // Blocks a new edit until the pause is settled, so the recovery cannot unpause it.
-    saveInFlightRef.current = true;
+  /** Cancels the queued run of an edit already written to the stash. */
+  const removeEditedRun = useStableCallback(async (move: QueuedMessageStashMove) => {
+    // Keeps the edit open, and out of the run-left-queue recovery, until the cancel settles.
+    const finishRemoval =
+      editing === null || saveInFlightRef.current ? null : queuedRunEdits.startSave(editKey);
+    if (editing === null || finishRemoval === null) {
+      move.unstash();
+      return false;
+    }
+    const { threadId, runId } = editing;
+    const draftBeforeCancel = useComposerDraftStore.getState().getComposerDraft(draftTarget);
     const result = await cancelEditedQueuedRun({ environmentId, input: { threadId, runId } });
-    // With no edit left open, a failed cancel would hold the paused queue forever.
-    if (result._tag === "Failure")
-      await editQueuedRunCommand({
-        environmentId,
-        input: { threadId, runId, text: originalText, editing: false },
+    if (result._tag !== "Success") {
+      move.unstash();
+      finishRemoval(false);
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not move the queued message to the stash")),
+        description: m(msg("The message is still queued.")),
       });
-    saveInFlightRef.current = false;
+      return false;
+    }
+    // Typing during the cancel is not in the stash entry; the run-left-queue recovery keeps it.
+    const changedDuringCancel = composerDraftContentChanged(
+      draftBeforeCancel,
+      useComposerDraftStore.getState().getComposerDraft(draftTarget),
+    );
+    if (changedDuringCancel) {
+      // The stash entry holds these uploads, so the recovery must not release them.
+      for (const file of draftBeforeCancel?.files ?? []) {
+        useComposerDraftStore.getState().removeFile(draftTarget, file.id);
+      }
+    }
+    if (finishRemoval(!changedDuringCancel) && !changedDuringCancel) {
+      // Clears the draft without releasing the uploads the stash entry now holds.
+      move.clearComposer();
+      discardQueuedEditDraft(queuedRunEditDraftId(routeThreadRef, runId));
+      focusComposerSoon();
+    }
+    return true;
   });
   const removeQueuedRun = async (request: EditQueuedRunRequest) => {
     if (activeThreadId === null || editing !== null || saveInFlightRef.current) return;
@@ -688,8 +713,12 @@ export function useQueuedRunEdit(input: {
       );
       return;
     }
+    // `onSend` puts the reply's reference before the text; a reply with no text is not a message.
+    const promptWithoutReply = content.replyTo
+      ? removeInlineContextReference(content.prompt, content.replyTo.contextId).prompt
+      : content.prompt;
     if (
-      content.prompt.trim().length === 0 &&
+      promptWithoutReply.trim().length === 0 &&
       editing.existingAttachments.length === 0 &&
       newAttachments.length === 0
     ) {

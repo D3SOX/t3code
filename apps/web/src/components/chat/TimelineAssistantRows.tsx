@@ -48,7 +48,9 @@ export function AssistantTimelineRow({
   );
   const text = liveText ?? row.message.text;
   const messageText =
-    text || (row.message.streaming || row.suppressEmptyResponse ? "" : gt("(empty response)"));
+    !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
+      ? gt("(empty response)")
+      : text;
 
   const threadRef = ctx.threadRef;
   const citedMedia = row.message.streaming ? [] : citedMediaPaths(messageText);

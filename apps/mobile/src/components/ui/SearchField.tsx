@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { useState, type RefObject } from "react";
 import { Pressable, TextInput, type TextInputInstance, View } from "react-native";
 
 import { SymbolView } from "./AppSymbol";
@@ -24,24 +24,21 @@ export function SearchField({
   onChangeText,
 }: SearchFieldProps) {
   const { scale, mediumIconSize } = useAndroidControlSizing();
-  // The field owns its text: a controlled value that lags fast typing overwrites the newer native
-  // text and drops letters. Values this field reported come back as stale echoes and are skipped.
-  const reported = useRef([value]);
-  const report = (text: string) => {
-    reported.current.push(text);
+  // The owner's query can reach this field several commits after a keystroke. Show the native
+  // text locally and skip `value`s this field sent itself, so a late one cannot rewrite the field.
+  const [field, setField] = useState({ text: value, value, sent: [] as string[] });
+  if (field.value !== value) {
+    const echo = field.sent.indexOf(value);
+    setField(
+      echo === -1
+        ? { text: value, value, sent: [] }
+        : { text: field.text, value, sent: field.sent.slice(echo + 1) },
+    );
+  }
+  const changeText = (text: string) => {
+    setField((current) => ({ ...current, text, sent: [...current.sent, text] }));
     onChangeText(text);
   };
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes a caller's reset (closing search) into the uncontrolled native field
-  useLayoutEffect(() => {
-    const echo = reported.current.indexOf(value);
-    if (echo >= 0) {
-      reported.current.splice(0, echo + 1);
-      return;
-    }
-    reported.current = [];
-    // Callers only ever reset the query; TextInput has no imperative way to set other text.
-    if (value === "") inputRef.current?.clear();
-  }, [inputRef, value]);
   return (
     <View
       className="min-w-0 flex-1 flex-row items-center rounded-full border border-input-border bg-input"
@@ -70,17 +67,16 @@ export function SearchField({
         selectionHandleColorClassName="accent-focus"
         className="min-w-0 flex-1 font-sans text-base text-foreground"
         style={{ minHeight: Math.max(48, 42 * scale), paddingVertical: 7 * scale }}
-        defaultValue={value}
-        onChangeText={report}
+        value={field.text}
+        onChangeText={changeText}
       />
-      {value.length > 0 ? (
+      {field.text.length > 0 ? (
         <Pressable
           accessibilityLabel={clearAccessibilityLabel}
           accessibilityRole="button"
           hitSlop={10}
           onPress={() => {
-            inputRef.current?.clear();
-            report("");
+            changeText("");
             inputRef.current?.focus();
           }}
         >

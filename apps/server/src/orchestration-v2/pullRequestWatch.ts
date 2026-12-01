@@ -139,6 +139,7 @@ export function evaluatePullRequestWatch(
   const failed = checks.filter(isFailedCheck);
   const awaiting = checks.filter((check) => check.status === "action-required");
   const newlyFailed = failed.filter((check) => !failedChecks.includes(check.name));
+  let toldFailed = false;
   if (checks.length > 0) {
     // A run awaiting approval waits on a person, like a review, so only running checks count.
     // An unfinished baseline read keeps the seed below for the next one.
@@ -147,7 +148,8 @@ export function evaluatePullRequestWatch(
       (checksBaseline && checksUnread && watch.checksPending === true);
     // The baseline hides failures from before the watch, but CI running at the start can fail
     // before the first read.
-    if (newlyFailed.length > 0 && (!checksBaseline || watch.checksPending === true)) {
+    toldFailed = newlyFailed.length > 0 && (!checksBaseline || watch.checksPending === true);
+    if (toldFailed) {
       changes.push({ kind: "checks-failed", failed: newlyFailed });
     }
     if (!approvalAnnounced && awaiting.length > 0) {
@@ -246,14 +248,13 @@ export function evaluatePullRequestWatch(
     const completed =
       awaitingApproval.length === 0 &&
       checks.every((check) => check.status !== "pending" && check.status !== "action-required");
-    // An early failure already woke the agent, but it may be waiting for the other jobs.
-    // New failures and an all-pass result already produce their own wake on this pass.
+    // An earlier failure already woke the agent, but it may be waiting for the other jobs. A
+    // failure first told with nothing left running shares this wake unless every check failed.
     if (
-      !checksBaseline &&
       !checksUnread &&
       completed &&
       failed.length > 0 &&
-      newlyFailed.length === 0 &&
+      (newlyFailed.length === 0 ? !checksBaseline : toldFailed && failed.length < checks.length) &&
       allNames.join("\n") !== (completedChecks ?? []).join("\n")
     ) {
       changes.push({

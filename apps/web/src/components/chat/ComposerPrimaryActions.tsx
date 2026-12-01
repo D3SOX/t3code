@@ -19,7 +19,7 @@ import {
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import type { MessageResolver } from "~/i18n/messages";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
-import { cn } from "~/lib/utils";
+import { cn, isMacPlatform } from "~/lib/utils";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
 import { Button } from "../ui/button";
@@ -296,7 +296,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     running: isRunning,
     activeTurnDefault: followUpBehavior,
     canSteer,
-    alternateModifier: shortcutModifiers.metaKey || shortcutModifiers.ctrlKey,
+    alternateModifier: isMacPlatform(navigator.platform)
+      ? shortcutModifiers.metaKey
+      : shortcutModifiers.ctrlKey,
   });
   const isQueuing =
     !isEditingQueuedMessage &&

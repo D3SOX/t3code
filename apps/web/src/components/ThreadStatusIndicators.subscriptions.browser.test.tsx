@@ -1,4 +1,8 @@
-import { type ThreadPullRequestLink, type VcsStatusResult } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type ThreadPullRequestLink,
+  type VcsStatusResult,
+} from "@t3tools/contracts";
 import type { MouseEvent } from "react";
 import { render } from "../../test/render";
 import { expect, it, vi } from "vite-plus/test";
@@ -103,6 +107,8 @@ it("keeps a long PR hover list in the viewport and lets the last row be selected
       <div style={{ position: "fixed", top: 220, left: 300 }}>
         <ThreadPullRequestBadgeControl
           render={<Button size="xs" />}
+          environmentId={EnvironmentId.make("environment-test")}
+          projectId={null}
           badge={{ kind: "pull-request", others: 39, state: "open" }}
           pullRequests={pullRequests}
           number={1}
