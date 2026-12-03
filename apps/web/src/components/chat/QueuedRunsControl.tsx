@@ -59,6 +59,7 @@ import { isImageAttachment, type ChatImageAttachment, type ChatMessage } from ".
 import { buildExpandedImagePreview, type ExpandedImagePreview } from "./ExpandedImagePreview";
 import { cn } from "~/lib/utils";
 import { ComposerBanner } from "./ComposerBanner";
+import { markdownProseDirection } from "~/textDirection";
 import { Button, InlineButton } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { m } from "../../i18n/messages";
@@ -496,10 +497,21 @@ export function QueuedRunsControl({
                           <span className="shrink-0 text-guest-foreground">{item.guestName}</span>
                         )}
                         <Tooltip>
-                          <TooltipTrigger render={<span className="min-w-0 flex-1 truncate" />}>
+                          <TooltipTrigger
+                            render={
+                              <span
+                                className="min-w-0 flex-1 truncate"
+                                dir={markdownProseDirection(previewText)}
+                              />
+                            }
+                          >
                             {previewText}
                           </TooltipTrigger>
-                          <TooltipPopup side="top" className="max-w-96 break-words">
+                          <TooltipPopup
+                            side="top"
+                            className="max-w-96 break-words"
+                            dir={markdownProseDirection(previewText)}
+                          >
                             {previewText}
                           </TooltipPopup>
                         </Tooltip>
@@ -658,7 +670,12 @@ function QueuedMessageText({ text }: { readonly text: string }) {
     cursor = end;
   }
   parts.push(text.slice(cursor));
-  return <p className="whitespace-pre-wrap wrap-anywhere">{parts}</p>;
+  const prose = parts.filter((part) => typeof part === "string").join(" ");
+  return (
+    <p className="whitespace-pre-wrap wrap-anywhere" dir={markdownProseDirection(prose)}>
+      {parts}
+    </p>
+  );
 }
 
 type QueuedRunMessage = NonNullable<
