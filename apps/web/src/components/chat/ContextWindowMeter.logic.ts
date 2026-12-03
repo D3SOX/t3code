@@ -61,7 +61,7 @@ export function formatContextWindowCompactionMessage(
 ): string {
   if (!(typeof autoCompactThreshold === "number" && autoCompactThreshold > 0) && modelDisplayName)
     return resolve(
-      msg("Context for {model} compacts automatically when needed.", { model: modelDisplayName }),
+      msg`Context for ${{ model: modelDisplayName }} compacts automatically when needed.`,
     );
   return formatCompactionMessage(autoCompactThreshold, resolve);
 }

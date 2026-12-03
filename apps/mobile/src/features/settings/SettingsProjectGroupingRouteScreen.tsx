@@ -52,7 +52,7 @@ export function SettingsProjectGroupingRouteScreen() {
     : null;
 
   return (
-    <SettingsScreen title={gt("General")}>
+    <SettingsScreen title={gt`General`}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -61,7 +61,7 @@ export function SettingsProjectGroupingRouteScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         <LanguageSettingsSection />
-        <SettingsSection title={gt("Project grouping")}>
+        <SettingsSection title={gt`Project grouping`}>
           {GROUPING_OPTIONS.map((option, index) => (
             <SettingsChoiceRow
               key={option.mode}
@@ -76,11 +76,11 @@ export function SettingsProjectGroupingRouteScreen() {
             />
           ))}
         </SettingsSection>
-        <SettingsSection title={gt("Confirmations")}>
+        <SettingsSection title={gt`Confirmations`}>
           <SettingsSwitchRow
             icon="pin"
-            label={gt("Confirm thread unpinning")}
-            subtitle={gt("Ask before unpinning a thread from the pinned section.")}
+            label={gt`Confirm thread unpinning`}
+            subtitle={gt`Ask before unpinning a thread from the pinned section.`}
             value={
               !AsyncResult.isSuccess(preferencesResult) ||
               !preferencesResult.value.skipThreadUnpinConfirmation

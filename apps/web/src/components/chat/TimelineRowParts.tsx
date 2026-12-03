@@ -79,7 +79,7 @@ export function ViewedImageTimelineRow({
           )}
         </span>
         <span className="shrink-0 text-sm text-secondary-label">
-          {row.active ? gt("Viewing image") : gt("Viewed image")}
+          {row.active ? gt`Viewing image` : gt`Viewed image`}
         </span>
         <span className="min-w-0 flex-1 break-words text-sm text-secondary-label">
           {displayPath}
@@ -108,7 +108,7 @@ function ViewedImagePreview({ row }: { row: Extract<TimelineRow, { kind: "viewed
   const { timelineEntries, threadRef, workspaceRoot, activeThreadEnvironmentId, onImageExpand } =
     use(TimelineRowCtx);
   const gt = useGT();
-  const fallbackName = gt("image", { $context: "fallback name of an image without alt text" });
+  const fallbackName = gt({ context: "fallback name of an image without alt text" })`image`;
   const paths = workEntriesViewedImagePaths(
     timelineEntries.flatMap((entry) =>
       entry.kind === "work" && entry.entry.runId === row.entry.runId ? [entry.entry] : [],

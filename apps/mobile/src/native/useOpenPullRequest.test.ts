@@ -55,7 +55,7 @@ vi.mock("../state/atom-registry", () => ({
       ]),
   },
 }));
-vi.mock("../lib/openExternalUrl", () => ({ tryOpenExternalUrl: state.openExternal }));
+vi.mock("../lib/openExternalUrl", () => ({ tryOpenWebLink: state.openExternal }));
 vi.mock("../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: vi.fn() }));
 
 import { useNavigateToPullRequest, pullRequestLinkContextMenu } from "./useOpenPullRequest";

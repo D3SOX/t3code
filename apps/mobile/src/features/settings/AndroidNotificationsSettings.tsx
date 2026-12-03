@@ -56,7 +56,7 @@ function HostStatus({
     <SettingsRow
       icon="desktopcomputer"
       label={label}
-      value={permission ? (error ?? status) : gt("This connection cannot read threads")}
+      value={permission ? (error ?? status) : gt`This connection cannot read threads`}
     />
   );
 }
@@ -105,22 +105,20 @@ export function AndroidNotificationsSettings({
     void action()
       .catch((error: unknown) =>
         Dialog.alert(
-          gt("Notifications unavailable"),
-          error instanceof Error ? error.message : gt("Could not change notification settings."),
+          gt`Notifications unavailable`,
+          error instanceof Error ? error.message : gt`Could not change notification settings.`,
         ),
       )
       .finally(() => setBusy(false));
   }
   function chooseTransport() {
     Dialog.alert(
-      gt("Notification delivery"),
-      gt(
-        "Local notifications use the app's connection. UnifiedPush uses an installed distributor. FCM requires a build with Firebase configured.",
-      ),
+      gt`Notification delivery`,
+      gt`Local notifications use the app's connection. UnifiedPush uses an installed distributor. FCM requires a build with Firebase configured.`,
       [
         ...(
           [
-            [gt("Local", { $context: "notification delivery method" }), "local"],
+            [gt({ context: "notification delivery method" })`Local`, "local"],
             ["UnifiedPush", "unifiedpush"],
             ["FCM / microG", "fcm"],
           ] as const
@@ -132,20 +130,20 @@ export function AndroidNotificationsSettings({
               setAndroidPushTransport(transport);
             }),
         })),
-        { text: gt("Cancel"), style: "cancel" },
+        { text: gt`Cancel`, style: "cancel" },
       ],
     );
   }
   const names: Record<AndroidPushTransport, string> = {
-    local: gt("Local", { $context: "notification delivery method" }),
+    local: gt({ context: "notification delivery method" })`Local`,
     unifiedpush: "UnifiedPush",
     fcm: "FCM / microG",
   };
   const header = (
-    <SettingsSection title={gt("Delivery")}>
+    <SettingsSection title={gt`Delivery`}>
       <SettingsRow
         icon="bell.badge"
-        label={gt("Notification delivery")}
+        label={gt`Notification delivery`}
         value={names[state.transport]}
         disabled={busy}
         onPress={chooseTransport}
@@ -166,14 +164,12 @@ export function AndroidNotificationsSettings({
   function pickDistributor() {
     if (!state.distributors.length) {
       Dialog.alert(
-        gt("Install a UnifiedPush distributor"),
-        gt(
-          "Install and open a distributor such as ntfy, then return here to enable notifications.",
-        ),
+        gt`Install a UnifiedPush distributor`,
+        gt`Install and open a distributor such as ntfy, then return here to enable notifications.`,
         [
-          { text: gt("Cancel"), style: "cancel" },
+          { text: gt`Cancel`, style: "cancel" },
           {
-            text: gt("Setup guide"),
+            text: gt`Setup guide`,
             onPress: () => {
               void Linking.openURL("https://unifiedpush.org/users/distributors/");
             },
@@ -183,35 +179,31 @@ export function AndroidNotificationsSettings({
       return;
     }
     Dialog.alert(
-      gt("UnifiedPush distributor"),
-      gt("Choose the app that will deliver T3 notifications."),
+      gt`UnifiedPush distributor`,
+      gt`Choose the app that will deliver T3 notifications.`,
       [
         ...state.distributors.map((distributor) => ({
           text: distributor.label,
           onPress: () => run(() => enable(distributor.id)),
         })),
-        { text: gt("Cancel"), style: "cancel" },
+        { text: gt`Cancel`, style: "cancel" },
       ],
     );
   }
   return (
-    <SettingsScreen title={gt("Notifications")}>
+    <SettingsScreen title={gt`Notifications`}>
       <ScreenScrollView contentContainerClassName="gap-6 px-5 py-4">
         {header}
-        <SettingsSection title={gt("Agent notifications")}>
+        <SettingsSection title={gt`Agent notifications`}>
           <SettingsSwitchRow
             icon="bell.badge"
-            label={gt("Device notifications")}
+            label={gt`Device notifications`}
             disabled={busy}
             value={state.transport === "unifiedpush" ? state.enabled : state.localEnabled}
             subtitle={
               state.transport === "unifiedpush"
-                ? gt(
-                    "Encrypted delivery through your distributor. No Google services or T3 Connect account required.",
-                  )
-                : gt(
-                    "Alerts through the app's connection. Enable Background connection to keep receiving them after switching apps.",
-                  )
+                ? gt`Encrypted delivery through your distributor. No Google services or T3 Connect account required.`
+                : gt`Alerts through the app's connection. Enable Background connection to keep receiving them after switching apps.`
             }
             onValueChange={(enabled) => {
               if (!enabled) run(disable);
@@ -223,20 +215,18 @@ export function AndroidNotificationsSettings({
             <>
               <SettingsSwitchRow
                 icon="arrow.clockwise"
-                label={gt("Background connection")}
+                label={gt`Background connection`}
                 value={state.backgroundEnabled}
                 disabled={busy || !state.localEnabled}
-                subtitle={gt(
-                  "Keep receiving updates after switching apps. Shows an ongoing notification and stops when you remove T3 from recents.",
-                )}
+                subtitle={gt`Keep receiving updates after switching apps. Shows an ongoing notification and stops when you remove T3 from recents.`}
                 onValueChange={setAndroidLocalBackgroundEnabled}
               />
               <SettingsSwitchRow
                 icon="bell.badge"
-                label={gt("Live agent progress")}
+                label={gt`Live agent progress`}
                 value={state.localActivityEnabled}
                 disabled={busy || !state.localEnabled}
-                subtitle={gt("Show working agents and input requests in an ongoing activity card.")}
+                subtitle={gt`Show working agents and input requests in an ongoing activity card.`}
                 onValueChange={setAndroidLocalActivityEnabled}
               />
             </>
@@ -244,10 +234,10 @@ export function AndroidNotificationsSettings({
           {state.transport === "unifiedpush" ? (
             <SettingsRow
               icon="bell.badge"
-              label={gt("Distributor")}
+              label={gt`Distributor`}
               value={
                 state.distributors.find((d) => d.id === state.distributor)?.label ??
-                gt("None selected")
+                gt`None selected`
               }
               disabled={busy}
               onPress={pickDistributor}
@@ -255,7 +245,7 @@ export function AndroidNotificationsSettings({
           ) : null}
         </SettingsSection>
         {state.transport === "unifiedpush" && state.enabled ? (
-          <SettingsSection title={gt("Hosts")}>
+          <SettingsSection title={gt`Hosts`}>
             {connections.map((connection) => (
               <HostStatus
                 key={connection.environmentId}

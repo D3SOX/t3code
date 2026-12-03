@@ -16,7 +16,7 @@ export function EnvironmentIdentificationSection() {
   const { mode, isReady, savePreferences } = useEnvironmentIdentification();
   return (
     <View className="gap-2">
-      <SettingsSection title={gt("Environment identification")}>
+      <SettingsSection title={gt`Environment identification`}>
         {OPTIONS.map((option) => (
           <Pressable
             key={option.mode}

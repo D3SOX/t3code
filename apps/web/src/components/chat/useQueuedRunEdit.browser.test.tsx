@@ -231,6 +231,9 @@ function view(
 }
 
 function setup() {
+  // An open edit outlives its test's render and blocks the next begin; a run leaving the queue ends it.
+  setRuns(THREAD_A, "running");
+  setRuns(THREAD_B, "running");
   mocks.editQueuedRun.mockReset().mockResolvedValue({ _tag: "Success" });
   mocks.promoteQueuedRun.mockReset();
   mocks.cancelQueuedRun.mockReset();
@@ -350,6 +353,25 @@ describe("useQueuedRunEdit", () => {
     expect(composer.promptRef.current).toBe(
       scenario.navigation === "stays on thread" ? "" : "other thread draft",
     );
+  });
+
+  it("reopens a message ending in a skill with the space that keeps it a chip", async () => {
+    const { hook } = setup();
+    await using _screen = await render(view(THREAD_A, "queued", hook));
+    using toast = vi.spyOn(toastManager, "add");
+    await act(() =>
+      requireHook(hook).beginEdit({
+        runId: RUN,
+        messageId: MessageId.make("message-1"),
+        text: "polish it $ui-taste",
+        attachments: [],
+      }),
+    );
+    expect(
+      useComposerDraftStore.getState().getComposerDraft(requireHook(hook).draftTarget)?.prompt,
+    ).toBe("polish it $ui-taste ");
+    await act(() => setRuns(THREAD_A, "running"));
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it.each(["", "Ultrathink:\n"])(

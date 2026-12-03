@@ -46,8 +46,8 @@ export function CompactBrandTitle(
       accessibilityLabel={
         props.accessibilityLabel ??
         (mode !== "none" && stageLabel !== "Beta"
-          ? gt("T3 Code (D3SOX), Threads, {stage}", { stage: stageLabel })
-          : gt("T3 Code (D3SOX), Threads"))
+          ? gt`T3 Code (D3SOX), Threads, ${{ stage: stageLabel }}`
+          : gt`T3 Code (D3SOX), Threads`)
       }
       accessible
       role="heading"
