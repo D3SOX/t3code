@@ -1536,17 +1536,38 @@ it.live.each([
     trackedCommit: true,
     outcome: "kept",
   },
-] as const)("$name", ({ trackedCommit, outcome }) =>
+  {
+    // A restore would recreate the recorded branch, not the renamed one that was merged.
+    name: "keeps a task folder whose renamed branch's pull request was merged",
+    trackedCommit: false,
+    renamed: true,
+    outcome: "kept",
+  },
+  {
+    name: "keeps a detached task folder whose linked pull request was merged",
+    trackedCommit: false,
+    detached: true,
+    outcome: "kept",
+  },
+] as const)("$name", ({ trackedCommit, outcome, ...variant }) =>
   runCleanupTest(
     Effect.gen(function* () {
-      const { service, fs, repo, command, setTaskFolders, setThreads, setBranchPullRequests } =
-        yield* cleanupFixture({
-          ...DEFAULT_SERVER_SETTINGS.storageCleanup,
-          worktreeOnMerge: true,
-          worktreeOnDelete: true,
-          worktreeAfterDays: null,
-          worktreeSettledAfterDays: null,
-        });
+      const {
+        service,
+        fs,
+        repo,
+        command,
+        setTaskFolders,
+        setThreads,
+        setBranchPullRequests,
+        setLinkedPullRequest,
+      } = yield* cleanupFixture({
+        ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+        worktreeOnMerge: true,
+        worktreeOnDelete: true,
+        worktreeAfterDays: null,
+        worktreeSettledAfterDays: null,
+      });
       const remote = yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-remote-" });
       yield* command(remote, ["init", "--bare", "-b", "main"]);
       yield* command(repo, ["remote", "add", "origin", remote]);
@@ -1582,20 +1603,42 @@ it.live.each([
         yield* fs.writeFileString(`${trackedCheckout}/tracked.txt`, "unpushed\n");
         yield* command(trackedCheckout, ["commit", "-am", "unpushed"]);
       }
+      const branch =
+        "renamed" in variant ? "task-renamed" : "detached" in variant ? "other" : "task";
+      if ("renamed" in variant) yield* command(projectCheckout, ["branch", "-m", branch]);
+      if ("detached" in variant) yield* command(projectCheckout, ["checkout", "-b", branch]);
       // The project's branch was pushed, reviewed and merged.
       yield* fs.writeFileString(`${projectCheckout}/tracked.txt`, "shipped\n");
       yield* command(projectCheckout, ["commit", "-am", "ship"]);
-      yield* command(projectCheckout, ["push", "origin", "task"]);
-      yield* command(repo, ["merge", "--no-ff", "-m", "merge pull request", "task"]);
+      yield* command(projectCheckout, ["push", "origin", branch]);
+      yield* command(repo, ["merge", "--no-ff", "-m", "merge pull request", branch]);
       yield* command(repo, ["push", "origin", "main"]);
+      const url = "https://github.com/example/repo/pull/7";
+      // The thread's branch stays behind; the linked pull request came from the detached commit.
+      if ("detached" in variant) {
+        yield* command(projectCheckout, ["checkout", "--detach"]);
+        setLinkedPullRequest({
+          provider: SourceControlProviderKind.make("github"),
+          projectId: ProjectId.make("project-1"),
+          repository: "example/repo",
+          number: 7,
+          title: "Task",
+          url,
+          state: "merged",
+          headBranch: branch,
+          baseBranch: "main",
+          headSha: (yield* command(projectCheckout, ["rev-parse", "HEAD"])).stdout.trim(),
+          updatedAt: "2026-06-10T12:00:00.000Z",
+        });
+      }
       setBranchPullRequests({
-        task: {
+        [branch]: {
           number: 7,
           title: "Task",
           url: "https://github.com/example/repo/pull/7",
           baseRef: "main",
-          headRef: "task",
-          headSha: (yield* command(repo, ["rev-parse", "task"])).stdout.trim(),
+          headRef: branch,
+          headSha: (yield* command(repo, ["rev-parse", branch])).stdout.trim(),
           state: "merged",
           repositoryKey: null,
           updatedAt: "2026-06-08T12:00:00.000Z",
@@ -1606,6 +1649,16 @@ it.live.each([
         shell({
           branch: "task",
           worktreePath: projectCheckout,
+          ...("detached" in variant
+            ? {
+                linkedPullRequest: {
+                  projectId: ProjectId.make("project-1"),
+                  repository: "example/repo",
+                  number: 7,
+                  url,
+                },
+              }
+            : {}),
           status: "completed",
           createdAt: at(-3 * DAY_MS),
           latestRunCompletedAt: at(-2 * DAY_MS),

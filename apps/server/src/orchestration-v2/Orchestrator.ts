@@ -8770,6 +8770,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(steerWhenReadyRunId === undefined ? {} : { steerWhenReadyRunId }),
         // A slash command waits for the turn to end, so it never steers after a tool.
         ...(!freshContext &&
+        outputSchema === undefined &&
         !isSlashCommand(command) &&
         dispatchMode.type === "queue_after_active" &&
         dispatchMode.afterNextTool === true &&
@@ -12938,6 +12939,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
 
     if (command.afterNextTool !== undefined) {
+      if (
+        command.afterNextTool &&
+        (queuedRun.freshContext === true || queuedRun.outputSchema !== undefined)
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "A fresh session or a result request waits for the current turn to end.",
+        });
+      }
       if (command.afterNextTool && (yield* limitForbidsParkedSteer)) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,

@@ -2039,7 +2039,13 @@ const make = Effect.gen(function* () {
         }
         if (!eligible)
           return keep(unpublished ? "has commits not on a remote-tracking ref" : notDueReason);
-        if (taskFolder !== null) return yield* removeTaskFolder(taskFolder, head.commitSha);
+        if (taskFolder !== null) {
+          // A restore recreates the recorded branch, so a renamed or detached checkout stays;
+          // only plain worktrees re-point the thread before removal.
+          if (checkout.branch === null || checkout.branch !== thread.branch)
+            return keep("checkout is not on the thread's branch");
+          return yield* removeTaskFolder(taskFolder, head.commitSha);
+        }
         // A full status walks the whole checkout, so only a removable worktree pays for it.
         const changes = yield* localChangesReason(worktreePath, settings);
         if (changes !== null) return keep(changes);
