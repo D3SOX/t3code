@@ -139,7 +139,7 @@ object AgentNotifications {
   }
 
   // The relay sends this hash instead of the account id, which FCM would see.
-  private fun userHash(userId: String, deviceId: String): String =
+  fun userHash(userId: String, deviceId: String): String =
     MessageDigest.getInstance("SHA-256").digest("$userId:$deviceId".toByteArray())
       .joinToString("") { "%02x".format(it) }
 

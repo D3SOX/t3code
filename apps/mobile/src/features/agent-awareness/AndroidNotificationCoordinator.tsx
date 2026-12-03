@@ -222,7 +222,7 @@ function LocalNotifications({ connections }: { connections: readonly SavedRemote
       lastActivity.current = null;
       return;
     }
-    const data = { ...activity, device_id: deviceId, user_id: "local", updated_at: String(now) };
+    const data = { ...activity, device_id: deviceId, updated_at: String(now) };
     const signature = JSON.stringify({
       ...activity,
       activity_expires_at: "",

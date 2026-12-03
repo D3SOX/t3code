@@ -111,9 +111,14 @@ internal object UnifiedPushNotifications {
     if (transport(context) == "local" &&
       prefs(context).getBoolean("localEnabled", false) && !LocalConnectionService.sessionStopped
     ) {
-      AgentNotifications.receive(context, data)
+      AgentNotifications.receive(context, withUserHash(data, "local"))
     }
   }
+
+  // These payloads never pass through Google, so they carry no relay user hash.
+  // The transport name stands in for the account, as configureLocal and enable register it.
+  private fun withUserHash(data: Map<String, String>, userId: String) =
+    data + ("user_hash" to AgentNotifications.userHash(userId, data["device_id"].orEmpty()))
 
   @Synchronized
   fun enable(context: Context, distributor: String, deviceId: String, scheme: String) {
@@ -197,7 +202,7 @@ internal object UnifiedPushNotifications {
       val json = JSONObject(message.content.toString(Charsets.UTF_8))
       val data = json.keys().asSequence().associateWith { json.getString(it) }
       if (data["alert_path"]?.startsWith("/threads/${android.net.Uri.encode(instance)}/") == true) {
-        AgentNotifications.receive(context, data)
+        AgentNotifications.receive(context, withUserHash(data, "unifiedpush"))
       }
     } catch (_: org.json.JSONException) {
       // A malformed distributor message must not crash the receiver service.

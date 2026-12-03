@@ -106,7 +106,6 @@ class UnifiedPushNotificationsTest {
       context,
       mapOf(
         "device_id" to "device",
-        "user_id" to "local",
         "updated_at" to System.currentTimeMillis().toString(),
         "active" to "true",
         "activity_phase" to "running",
@@ -140,7 +139,6 @@ class UnifiedPushNotificationsTest {
     assertTrue(LocalConnectionService.sessionStopped)
     val data = mapOf(
       "device_id" to "device",
-      "user_id" to "local",
       "updated_at" to System.currentTimeMillis().toString(),
       "alert_id" to "after-removal",
       "alert_title" to "Agent finished",
@@ -168,7 +166,6 @@ class UnifiedPushNotificationsTest {
       context,
       mapOf(
         "device_id" to "device",
-        "user_id" to "local",
         "updated_at" to System.currentTimeMillis().toString(),
         "alert_id" to "after-update",
         "alert_title" to "Agent finished",
@@ -184,7 +181,6 @@ class UnifiedPushNotificationsTest {
     UnifiedPushNotifications.enableLocal(context, "device", "t3code-dev")
     val data = mapOf(
       "device_id" to "device",
-      "user_id" to "local",
       "updated_at" to System.currentTimeMillis().toString(),
       "alert_id" to "local",
       "alert_title" to "Agent finished",
