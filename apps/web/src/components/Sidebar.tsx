@@ -2,6 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
 import {
+  countWorkingShelfStatuses,
   hasUnseenCompletion,
   resolveSidebarThreadStatus,
   shouldShowCollapsedSidebarThread,
@@ -4144,7 +4145,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="working-header"
                               className="mt-auto"
                               label={gt({ context: "sidebar section" })`Working`}
-                              count={workingThreads.length}
+                              count={countWorkingShelfStatuses(workingThreads)}
                               toggle={{
                                 expanded: workingShelfExpanded,
                                 onToggle: toggleWorkingShelf,

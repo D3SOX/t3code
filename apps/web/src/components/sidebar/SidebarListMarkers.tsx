@@ -1,4 +1,6 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { useGT } from "gt-react";
+import { CircleDashedIcon, CircleDotDashedIcon } from "lucide-react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
@@ -126,8 +128,8 @@ export function SidebarDragBoundary(props: {
 export function SidebarSectionHeader(props: {
   marker: "working-header" | "watching-header" | "snoozed-header" | "settled-header";
   label: string;
-  /** A muted trailing count. */
-  count: number;
+  /** A muted trailing count, or the Working shelf's split by row status. */
+  count: number | { readonly working: number; readonly waiting: number };
   className?: string;
   dragging?: boolean;
   isDropTarget?: boolean;
@@ -182,10 +184,33 @@ export function SidebarSectionHeader(props: {
         expanded={props.toggle.expanded}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        accessory={
+          typeof props.count === "number" ? (
+            <span className="font-normal tabular-nums">{props.count}</span>
+          ) : (
+            <WorkingShelfCounts {...props.count} />
+          )
+        }
       >
         {props.label}
       </CollapsibleSectionHeader>
     </SortableSidebarMarker>
+  );
+}
+
+function WorkingShelfCounts(props: { working: number; waiting: number }) {
+  const gt = useGT();
+  return (
+    <span className="flex items-center gap-2 font-normal tabular-nums">
+      <span className="sr-only">{gt`${{ working: props.working }} working, ${{ waiting: props.waiting }} waiting`}</span>
+      <span aria-hidden className="flex items-center gap-0.5 text-info-foreground">
+        <CircleDashedIcon className="size-3 shrink-0" />
+        {props.working}
+      </span>
+      <span aria-hidden className="flex items-center gap-0.5">
+        <CircleDotDashedIcon className="size-3 shrink-0" />
+        {props.waiting}
+      </span>
+    </span>
   );
 }

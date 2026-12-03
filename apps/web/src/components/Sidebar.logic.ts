@@ -1146,6 +1146,18 @@ export function resolveWindowTitleThreadStatus(
   }
 }
 
+/** The Working shelf header's split, matching what its rows say. */
+export function countWorkingShelfStatuses(threads: ReadonlyArray<SidebarThreadStatusInput>): {
+  working: number;
+  waiting: number;
+} {
+  const working = threads.filter((thread) => {
+    const status = resolveSidebarThreadStatus(thread);
+    return status === "working" || status === "preparing";
+  }).length;
+  return { working, waiting: threads.length - working };
+}
+
 /**
  * The dot on a closed boring-sidebar folder: the most urgent state among its
  * hidden threads. Waiting threads stay quiet, like their rows.

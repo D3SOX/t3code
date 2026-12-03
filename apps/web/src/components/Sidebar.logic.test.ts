@@ -46,6 +46,7 @@ import {
   resolveSidebarDropVerb,
   groupSidebarThreadsByProject,
   resolveSidebarFolderDot,
+  countWorkingShelfStatuses,
   sidebarFolderExpansionKeys,
   withoutRemovedCheckout,
 } from "./Sidebar.logic";
@@ -318,6 +319,34 @@ describe("isSidebarNestedLinkClick", () => {
   it("leaves ordinary row clicks alone", () => {
     expect(isSidebarNestedLinkClick({ closest: () => null } as unknown as EventTarget)).toBe(false);
     expect(isSidebarNestedLinkClick(null)).toBe(false);
+  });
+});
+
+describe("countWorkingShelfStatuses", () => {
+  it("splits the shelf the way its rows label themselves", () => {
+    const runtime = {
+      status: "running" as const,
+      activeRunId: null,
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      providerName: "Codex",
+      lastError: null,
+      updatedAt: "2026-03-09T10:00:00.000Z",
+    };
+    const thread = {
+      hasPendingApprovals: false,
+      hasPendingUserInput: false,
+      latestRun: makeLatestRun(),
+      runtime,
+    };
+
+    expect(
+      countWorkingShelfStatuses([
+        thread,
+        { ...thread, runtime: { ...runtime, status: "preparing" as const } },
+        { ...thread, blockedOnThreadWait: true },
+        { ...thread, runtime: { ...runtime, status: "idle" as const } },
+      ]),
+    ).toEqual({ working: 2, waiting: 2 });
   });
 });
 
