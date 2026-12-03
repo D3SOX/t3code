@@ -30,7 +30,6 @@ import {
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { AsyncResult } from "effect/reactivity";
-import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { useState } from "react";
@@ -120,9 +119,9 @@ function project(id: string): Project {
 
 describe("sidebar header new thread", () => {
   it.each([
-    { mode: "normal", count: 2, shift: false, picker: true },
-    { mode: "boring", count: 2, shift: false, picker: true },
-    { mode: "boring", count: 2, shift: true, picker: false },
+    { mode: "normal", count: 2, shift: false, picker: false },
+    { mode: "boring", count: 2, shift: false, picker: false },
+    { mode: "boring", count: 2, shift: true, picker: true },
     { mode: "boring", count: 1, shift: false, picker: false },
   ] as const)("$mode sidebar, $count projects, shift=$shift: picker=$picker", async (scenario) => {
     using stack = new DisposableStack();
@@ -143,6 +142,7 @@ describe("sidebar header new thread", () => {
       activeDraftThread: null,
       activeThread: null,
       defaultProjectRef: currentProjectRef,
+      preferredProjectRef: null,
       defaultProjectFallbackReady: true,
       handleNewThread: startThread,
       routeDraftId: null,
@@ -210,6 +210,7 @@ describe("sidebar project folder new thread", () => {
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
       activeThread: dev1Thread,
+      preferredProjectRef: null,
       defaultProjectRef: dev1ProjectRef,
       defaultProjectFallbackReady: true,
       handleNewThread: startThread,
@@ -247,6 +248,7 @@ describe("sidebar numbered jumps", () => {
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
       activeThread: null,
+      preferredProjectRef: null,
       defaultProjectRef: null,
       defaultProjectFallbackReady: true,
       handleNewThread: vi.fn(),
@@ -330,6 +332,7 @@ describe("sidebar project labels for older records", () => {
         activeDraftThread: null,
         activeThread: null,
         defaultProjectRef: scopeProjectRef(newer.environmentId, newer.id),
+        preferredProjectRef: null,
         defaultProjectFallbackReady: true,
         handleNewThread: vi.fn(),
         routeDraftId: null,
@@ -372,6 +375,7 @@ describe("sidebar render isolation", () => {
         environmentId: activeProject.environmentId,
         projectId: activeProject.id,
       },
+      preferredProjectRef: null,
       defaultProjectFallbackReady: true,
       handleNewThread: vi.fn().mockResolvedValue(null),
       routeDraftId: null,
@@ -444,6 +448,17 @@ describe("sidebar render isolation", () => {
     stack.defer(() => ThreadUndo.invalidate("settle", keys[1]!));
 
     const settle = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+    const startThread = vi.fn().mockResolvedValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      preferredProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: startThread,
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
     vi.mocked(useNowMinute).mockReturnValue("2026-01-01T00:00");
     vi.mocked(useProjects).mockReturnValue([activeProject]);
     vi.mocked(useQuietThreadShells).mockReturnValue(threads);
@@ -464,6 +479,7 @@ describe("sidebar render isolation", () => {
         : (threads.find((thread) => thread.id === ref.threadId) ?? null),
     );
     stack.defer(() => {
+      vi.mocked(useHandleNewThread).mockReset();
       vi.mocked(useNowMinute).mockReset();
       vi.mocked(useProjects).mockReset();
       vi.mocked(useQuietThreadShells).mockReset();
@@ -525,7 +541,13 @@ describe("sidebar render isolation", () => {
       environmentId: settledThread.environmentId,
       input: { threadId: settledThread.id },
     });
-    await expect.element(row(2)).toHaveAttribute("aria-current", "page");
+    // Settling the open thread lands on a new draft rather than the next thread.
+    await vi.waitFor(() =>
+      expect(startThread).toHaveBeenCalledExactlyOnceWith(
+        scopeProjectRef(activeProject.environmentId, activeProject.id),
+        { rememberProject: false },
+      ),
+    );
   });
 });
 
@@ -557,6 +579,7 @@ describe("sidebar thread rename", () => {
           environmentId: activeProject.environmentId,
           projectId: activeProject.id,
         },
+        preferredProjectRef: null,
         defaultProjectFallbackReady: true,
         handleNewThread: vi.fn().mockResolvedValue(null),
         routeDraftId: null,
@@ -597,6 +620,7 @@ describe("sidebar thread click", () => {
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
       activeThread: null,
+      preferredProjectRef: null,
       defaultProjectRef: {
         environmentId: activeProject.environmentId,
         projectId: activeProject.id,
@@ -634,7 +658,7 @@ describe("sidebar thread click", () => {
 });
 
 describe("sidebar settle and advance", () => {
-  it("advances from the parent row when settling an open linked delegated task", async () => {
+  it("opens a new-thread draft in the task's project after settling an open linked delegated task", async () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
@@ -671,7 +695,19 @@ describe("sidebar settle and advance", () => {
       return Promise.resolve(AsyncResult.success(undefined));
     });
     vi.mocked(useOrchestrationCommand).mockReturnValue(settle);
+    const startThread = vi.fn().mockResolvedValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      preferredProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: startThread,
+      routeDraftId: null,
+      routeThreadRef: childRef,
+    });
     stack.defer(() => {
+      vi.mocked(useHandleNewThread).mockReset();
       vi.mocked(useProjects).mockReset();
       vi.mocked(useQuietThreadShells).mockReset();
       vi.mocked(useDelegatedUnderParent).mockReset();
@@ -711,100 +747,10 @@ describe("sidebar settle and advance", () => {
       input: { threadId: child.id },
     });
     await vi.waitFor(() =>
-      expect(router.state.location.pathname).toBe(`/${local.environmentId}/${next.id}`),
-    );
-  });
-  it.each([
-    { change: "deleted", apply: () => [] },
-    {
-      change: "settled",
-      apply: (thread: EnvironmentThreadShell) => [
-        { ...thread, settledOverride: "settled" as const, settledAt: thread.createdAt },
-      ],
-    },
-  ])("skips a next thread $change elsewhere while the settle was pending", async ({ apply }) => {
-    using stack = new DisposableStack();
-    const previousSettings = getClientSettings();
-    stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
-
-    const local = project("local-work");
-    const current = { ...threadShell(local.id, 0), activeOrderKey: "aa" };
-    const changed = { ...threadShell(local.id, 1), activeOrderKey: "ba" };
-    const remaining = { ...threadShell(local.id, 2), activeOrderKey: "ca" };
-    const currentRef = scopeThreadRef(current.environmentId, current.id);
-    stack.defer(() => ThreadUndo.invalidate("settle", scopedThreadKey(currentRef)));
-
-    let shells: ReadonlyArray<EnvironmentThreadShell> = [current, changed, remaining];
-    const shellListeners = new Set<() => void>();
-    vi.mocked(useProjects).mockReturnValue([local]);
-    vi.mocked(useQuietThreadShells).mockImplementation(() =>
-      useSyncExternalStore(
-        (listener) => {
-          shellListeners.add(listener);
-          return () => shellListeners.delete(listener);
-        },
-        () => shells,
+      expect(startThread).toHaveBeenCalledExactlyOnceWith(
+        scopeProjectRef(linked.environmentId, linked.id),
+        { rememberProject: false },
       ),
-    );
-    vi.mocked(useThreadRouteTarget).mockReset();
-    vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
-    let currentShell = current;
-    vi.mocked(readThreadShell).mockImplementation((ref) =>
-      scopedThreadKey(ref) === scopedThreadKey(currentRef)
-        ? currentShell
-        : (shells.find((thread) => thread.id === ref.threadId) ?? null),
-    );
-    const settled = Promise.withResolvers<void>();
-    const settle = vi.fn().mockImplementation(async () => {
-      await settled.promise;
-      currentShell = { ...current, settledOverride: "settled", settledAt: current.createdAt };
-      return AsyncResult.success(undefined);
-    });
-    vi.mocked(useOrchestrationCommand).mockReturnValue(settle);
-    stack.defer(() => {
-      vi.mocked(useProjects).mockReset();
-      vi.mocked(useQuietThreadShells).mockReset();
-      vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
-      vi.mocked(readThreadShell).mockReset();
-      vi.mocked(useOrchestrationCommand).mockReset();
-    });
-
-    const root = createRootRoute({
-      component: () => (
-        <SidebarProvider>
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-        </SidebarProvider>
-      ),
-    });
-    const router = createRouter({
-      routeTree: root.addChildren([
-        createRoute({ getParentRoute: () => root, path: "/" }),
-        createRoute({ getParentRoute: () => root, path: "/$environmentId/$threadId" }),
-      ]),
-      history: createMemoryHistory({ initialEntries: [`/${local.environmentId}/${current.id}`] }),
-      disableGlobalCatchBoundary: true,
-    });
-    await using screen = await render(<RouterProvider router={router} />, {
-      // The sidebar reads the thread params from this router.
-      router: false,
-    });
-    const row = (thread: EnvironmentThreadShell) =>
-      screen.container.querySelector(
-        `[data-sidebar-row="${scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))}"]`,
-      );
-    expect(row(current)).toHaveAttribute("aria-current", "page");
-
-    await act(() => expect(settleAndAdvance(currentRef)).toBe(true));
-    expect(settle).toHaveBeenCalledOnce();
-    await act(() => {
-      shells = [current, ...apply(changed), remaining];
-      for (const listener of shellListeners) listener();
-    });
-    await act(() => settled.resolve());
-
-    await vi.waitFor(() =>
-      expect(router.state.location.pathname).toBe(`/${local.environmentId}/${remaining.id}`),
     );
   });
 });
@@ -822,6 +768,7 @@ describe("sidebar thread menu", () => {
     vi.mocked(useHandleNewThread).mockReturnValue({
       activeDraftThread: null,
       activeThread: null,
+      preferredProjectRef: null,
       defaultProjectRef: {
         environmentId: activeProject.environmentId,
         projectId: activeProject.id,
@@ -888,6 +835,7 @@ describe("sidebar thread menu on a phone", () => {
         environmentId: activeProject.environmentId,
         projectId: activeProject.id,
       },
+      preferredProjectRef: null,
       defaultProjectFallbackReady: true,
       handleNewThread: startThread,
       routeDraftId: null,
@@ -916,6 +864,7 @@ describe("sidebar thread menu on a phone", () => {
       activeDraftThread: null,
       activeThread: null,
       defaultProjectRef: null,
+      preferredProjectRef: null,
       defaultProjectFallbackReady: true,
       handleNewThread: vi.fn().mockResolvedValue(null),
       routeDraftId: null,
@@ -960,6 +909,7 @@ describe("sidebar selection menu", () => {
         environmentId: activeProject.environmentId,
         projectId: activeProject.id,
       },
+      preferredProjectRef: null,
       defaultProjectFallbackReady: true,
       handleNewThread: vi.fn().mockResolvedValue(null),
       routeDraftId: null,
@@ -1028,6 +978,7 @@ describe("sidebar settled pagination", () => {
         environmentId: activeProject.environmentId,
         projectId: activeProject.id,
       },
+      preferredProjectRef: null,
       defaultProjectFallbackReady: true,
       handleNewThread: vi.fn().mockResolvedValue(null),
       routeDraftId: null,
@@ -1151,6 +1102,77 @@ describe("sidebar settled pagination", () => {
     await act(() => (retryButton.element() as HTMLButtonElement).click());
     await expect.element(moreButton).toBeInTheDocument();
     expect(settledRows()).toBe(35);
+  });
+});
+
+describe("Watching PRs shelf", () => {
+  it("collapses watched threads while retaining the selected thread and removes the empty shelf", async () => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    const settings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(settings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: false });
+    const expansionKey = "t3code:sidebar:watching-expanded";
+    const previous = localStorage.getItem(expansionKey);
+    stack.defer(() =>
+      previous === null
+        ? localStorage.removeItem(expansionKey)
+        : localStorage.setItem(expansionKey, previous),
+    );
+    localStorage.removeItem(expansionKey);
+    const activeProject = project("app");
+    const threads = [1, 2, 3].map((index) => ({
+      ...threadShell(activeProject.id, index),
+      title: `PR watch ${index}`,
+      pendingBackgroundTasks: [
+        { taskId: `pull-request-watch:github.com/acme/app#${index}`, kind: "monitor" as const },
+      ],
+    }));
+    const routeThreadRef = { environmentId: activeProject.environmentId, threadId: threads[0]!.id };
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeThreadRef });
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: {
+        environmentId: activeProject.environmentId,
+        projectId: activeProject.id,
+      },
+      preferredProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef,
+    });
+    const tree = () => (
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>
+    );
+    await using screen = await render(tree());
+    const shelf = screen.container.querySelector<HTMLElement>(
+      '[data-sidebar-row="shelf:watching"]',
+    );
+    expect(shelf).not.toBeNull();
+    expect(shelf).toHaveAttribute("aria-expanded", "false");
+    await expect.element(screen.getByText("PR watch 1").first()).toBeInTheDocument();
+    await expect.element(screen.getByText("PR watch 2")).not.toBeInTheDocument();
+    await act(() => shelf!.click());
+    await expect.element(screen.getByText("PR watch 2").first()).toBeInTheDocument();
+    await act(() => shelf!.click());
+    await expect.element(screen.getByText("PR watch 2")).not.toBeInTheDocument();
+    vi.mocked(useQuietThreadShells).mockReturnValue(
+      threads.map((thread) => ({ ...thread, pendingBackgroundTasks: [] })),
+    );
+    await screen.rerender(tree());
+    await expect
+      .element(screen.getByRole("button", { name: /Watching PRs/ }))
+      .not.toBeInTheDocument();
+    await expect.element(screen.getByText("PR watch 2").first()).toBeInTheDocument();
   });
 });
 
@@ -1495,6 +1517,7 @@ describe("sidebar thread card layout", () => {
       activeDraftThread: null,
       activeThread: null,
       defaultProjectRef: { environmentId, projectId: shortProject.id },
+      preferredProjectRef: null,
       defaultProjectFallbackReady: true,
       handleNewThread: vi.fn().mockResolvedValue(null),
       routeDraftId: null,

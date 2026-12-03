@@ -1573,6 +1573,7 @@ function AgentInstallTerminal({
             terminalId={terminalId}
             terminalLabel={gt`Install ${{ agent: driver }}`}
             cwd={cwd}
+            panelWorkspaceRoot={cwd}
             providerInstanceId={providerInstanceId}
             advancedTypography={advancedTypography}
             onSessionExited={onClose}
