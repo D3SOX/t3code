@@ -111,6 +111,8 @@ describe("main app return location", () => {
     await using screen = await render(<ReturnControls />, { router: THREAD_PATH });
     const router = screen.router!;
     router.update({ history: createAppHistory(browser) });
+    // Track from the browser's entry, not the initial memory history's.
+    await router.load();
     using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
     const length = browserWindow.history.length;
     const href = browserWindow.location.href;
