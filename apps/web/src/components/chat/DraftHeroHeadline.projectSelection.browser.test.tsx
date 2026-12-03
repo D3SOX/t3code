@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 const state = vi.hoisted(() => ({
   onProjectChange: (_value: string) => {},
   items: [] as Array<{ value: string; label: string }>,
-  setDraftProject: vi.fn(),
+  moveDraft: vi.fn((_draftId: string, _project: unknown) => true),
 }));
 
 vi.mock("~/composerDraftStore", () => ({
@@ -12,7 +12,6 @@ vi.mock("~/composerDraftStore", () => ({
   useComposerDraftStore: Object.assign(
     (select: (store: Record<string, unknown>) => unknown) =>
       select({
-        setLogicalProjectDraftThreadId: state.setDraftProject,
         getComposerDraft: () => null,
         applyStickyState: vi.fn(),
         setModelSelection: vi.fn(),
@@ -20,6 +19,7 @@ vi.mock("~/composerDraftStore", () => ({
     { getState: () => ({ stickyActiveProvider: null }) },
   ),
 }));
+vi.mock("~/lib/moveDraftToProject", () => ({ moveDraftToProject: state.moveDraft }));
 vi.mock("~/hooks/useSettings", () => ({
   useClientSettings: (select: (settings: Record<string, unknown>) => unknown) =>
     select({ sidebarProjectSortOrder: "manual" }),
@@ -129,6 +129,8 @@ vi.mock("../ui/tooltip", () => ({
   Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   TooltipPopup: () => null,
   TooltipTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useTooltipScrollTracker: () => null,
+  useTooltipHoldPositionOnExit: () => false,
 }));
 vi.mock("../ui/button", () => ({ InlineButton: () => <button type="button" /> }));
 
@@ -138,7 +140,7 @@ import { DraftHeroHeadline } from "./DraftHeroHeadline";
 
 describe("new-thread project selection", () => {
   it("uses the project selected in the composer for the next New thread click", async () => {
-    state.setDraftProject.mockClear();
+    state.moveDraft.mockClear();
     state.onProjectChange = () => {};
     using _state = {
       [Symbol.dispose]: () => useUiStateStore.setState({ lastNewThreadProjectRef: null }),
@@ -155,10 +157,9 @@ describe("new-thread project selection", () => {
     );
     await screen.getByRole("button", { name: "Repo A" }).click();
 
-    expect(state.setDraftProject).toHaveBeenCalledWith(
-      "project-a",
-      { environmentId: "environment-1", projectId: "project-a" },
+    expect(state.moveDraft).toHaveBeenCalledWith(
       "draft-1",
+      expect.objectContaining({ environmentId: "environment-1", id: "project-a" }),
     );
     const preferredProjectRef = useUiStateStore.getState().lastNewThreadProjectRef;
     expect(

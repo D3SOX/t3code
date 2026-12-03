@@ -350,6 +350,8 @@ describe("mobile queued-message edits", () => {
           threadId: "thread",
           runId: "queued-run",
           text: "Updated queued message",
+          // A message that does not follow the thread's selection keeps its own model.
+          modelSelection: { instanceId: "codex", model: "gpt-5.4" },
           edit: { messageId: "queued-message", attachments: [] },
         },
       });

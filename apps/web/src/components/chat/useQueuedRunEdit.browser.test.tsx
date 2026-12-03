@@ -231,6 +231,9 @@ function view(
 }
 
 function setup() {
+  // An open edit outlives its test's render and blocks the next begin; a run leaving the queue ends it.
+  setRuns(THREAD_A, "running");
+  setRuns(THREAD_B, "running");
   mocks.editQueuedRun.mockReset().mockResolvedValue({ _tag: "Success" });
   mocks.promoteQueuedRun.mockReset();
   mocks.cancelQueuedRun.mockReset();

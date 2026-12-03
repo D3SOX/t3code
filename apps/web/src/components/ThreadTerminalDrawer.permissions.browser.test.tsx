@@ -42,6 +42,10 @@ vi.mock(import("../editorPreferences"), async (original) => ({
   ...(await original()),
   useOpenInPreferredEditor: (() => state.otherCommand) as never,
 }));
+vi.mock(import("../browser/useOpenInSystemBrowser"), async (original) => ({
+  ...(await original()),
+  useOpenInSystemBrowser: (() => state.otherCommand) as never,
+}));
 vi.mock(import("../remoteOpen"), async (original) => ({
   ...(await original()),
   useRemoteOpenResolution: (() => ({
