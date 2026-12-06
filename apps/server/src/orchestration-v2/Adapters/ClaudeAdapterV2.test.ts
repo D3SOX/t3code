@@ -4099,6 +4099,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     readonly stopTask?: (
       taskId: string,
     ) => Effect.Effect<void, ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError>;
+    readonly cancelAsyncMessage?: ClaudeAdapterV2.ClaudeAgentSdkQuerySession["cancelAsyncMessage"];
     readonly backgroundTasks?: (
       toolUseId: string,
     ) => Effect.Effect<boolean, ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError>;
@@ -4251,6 +4252,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                   reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                   listPermissionRules: Effect.die("unexpected permission rules read"),
                   stopTask: options?.stopTask ?? (() => Effect.void),
+                  ...(options?.cancelAsyncMessage === undefined
+                    ? {}
+                    : { cancelAsyncMessage: options.cancelAsyncMessage }),
                   interrupt: Effect.void,
                   close: Queue.shutdown(processMessages),
                 };
@@ -4297,6 +4301,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                 listPermissionRules: options?.mcp?.listPermissionRules ?? Effect.succeed([]),
                 stopTask: options?.stopTask ?? (() => Effect.void),
+                ...(options?.cancelAsyncMessage === undefined
+                  ? {}
+                  : { cancelAsyncMessage: options.cancelAsyncMessage }),
                 interrupt: options?.interrupt ?? Effect.void,
                 close: options?.close?.(sdkMessages) ?? Effect.void,
               };
@@ -7027,6 +7034,94 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         "message-steer-read": "completed",
         "message-steer-unread": "completed",
       });
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("takes back an unread steer without requeueing it", () =>
+    Effect.gen(function* () {
+      const cancelled: Array<string> = [];
+      let replies = [true, false];
+      let reportCancelled: ((uuid: string) => Effect.Effect<void>) | undefined;
+      const harness = yield* makeWakeHarnessWithOptions({
+        cancelAsyncMessage: (uuid) =>
+          Effect.gen(function* () {
+            cancelled.push(uuid);
+            const [reply = false, ...rest] = replies;
+            replies = rest;
+            // Claude reports the cancelled prompt before it answers the request.
+            if (reply && reportCancelled !== undefined) yield* reportCancelled(uuid);
+            return reply;
+          }),
+      });
+      reportCancelled = (uuid) =>
+        harness.offerAndWait(
+          claudeSdkFrame({
+            type: "command_lifecycle",
+            command_uuid: uuid,
+            state: "cancelled",
+            uuid: "00000000-0000-4000-8000-000000002601",
+            session_id: WAKE_NATIVE_SESSION,
+          }),
+        );
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const attemptId = RunAttemptId.make("attempt-steer-withdrawn");
+      const input = makeClaudeTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now: yield* DateTime.now,
+        attemptId,
+        text: "Run the build.",
+        attachments: [],
+      });
+      yield* harness.runtime.startTurn(input);
+      for (const id of ["message-steer-withdrawn", "message-steer-kept"]) {
+        yield* harness.runtime.steerTurn({
+          threadId: harness.threadId,
+          runId: input.runId,
+          providerThread: harness.providerThread,
+          providerTurnId: idAllocator.derive.providerTurn({
+            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+            nativeTurnId: `turn:${attemptId}`,
+          }),
+          message: {
+            createdBy: "user",
+            creationSource: "web",
+            messageId: MessageId.make(id),
+            text: `Steer ${id}`,
+            attachments: [],
+          },
+        });
+      }
+      const withdraw = (id: string) =>
+        harness.runtime.withdrawSteer!({
+          providerThread: harness.providerThread,
+          messageId: MessageId.make(id),
+        });
+      assert.isTrue(yield* withdraw("message-steer-withdrawn"));
+      // Claude already dequeued this one; it stays pending until Claude reads it.
+      assert.isFalse(yield* withdraw("message-steer-kept"));
+      assert.isFalse(yield* withdraw("message-steer-withdrawn"));
+      assert.deepEqual(cancelled, [harness.promptUuid(1), harness.promptUuid(2)]);
+      const steerStatuses = () =>
+        harness.events.flatMap((event) =>
+          event.type === "steer.updated" ? [[event.messageId, event.status]] : [],
+        );
+      yield* harness.until(() => steerStatuses().length === 3);
+      assert.deepEqual(steerStatuses(), [
+        ["message-steer-withdrawn", "pending"],
+        ["message-steer-kept", "pending"],
+        ["message-steer-withdrawn", "withdrawn"],
+      ]);
     }).pipe(
       Effect.scoped,
       Effect.provide(

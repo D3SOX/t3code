@@ -1912,6 +1912,83 @@ layer("ProviderEventIngestorV2", (it) => {
     }),
   );
 
+  it.effect("hides a withdrawn steer and keeps it out of later steer updates", () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadEvent = yield* threadCreatedEvent(now);
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId: threadEvent.threadId,
+      });
+      const runId = RunId.make("run:steer-withdrawn");
+      const item = (id: string, ordinal: number): OrchestrationV2TurnItem => ({
+        id: idAllocator.derive.userTurnItem({ messageId: MessageId.make(id) }),
+        threadId: threadEvent.threadId,
+        runId,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal,
+        status: "completed",
+        title: null,
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+        type: "user_message",
+        createdBy: "user",
+        creationSource: "web",
+        messageId: MessageId.make(id),
+        inputIntent: ordinal === 1 ? "turn_start" : "steer",
+        text: id,
+        attachments: [],
+      });
+      const prompt = item("message:prompt", 1);
+      const steer = item("message:steer-withdrawn", 2);
+      yield* eventSink.write({ events: [threadEvent] });
+      const ingest = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+        ingestor.ingestNormalized({
+          providerSessionId,
+          providerInstanceId: modelSelection.instanceId,
+          threadId: threadEvent.threadId,
+          event,
+        });
+      const steerUpdated = (status: "pending" | "completed" | "withdrawn") =>
+        ingest({
+          type: "steer.updated",
+          driver: CODEX_DRIVER,
+          threadId: threadEvent.threadId,
+          runId,
+          messageId: steer.type === "user_message" ? steer.messageId : MessageId.make(""),
+          status,
+        });
+      yield* ingest({ type: "turn_item.updated", driver: CODEX_DRIVER, turnItem: prompt });
+      yield* ingest({ type: "turn_item.updated", driver: CODEX_DRIVER, turnItem: steer });
+      yield* steerUpdated("pending");
+      yield* steerUpdated("withdrawn");
+      yield* steerUpdated("completed");
+      assert.deepInclude(
+        yield* projectionStore.getTurnItem({ threadId: steer.threadId, itemId: steer.id }),
+        { status: "cancelled", withdrawn: true },
+      );
+      const full = yield* projectionStore.getThreadSnapshot(steer.threadId);
+      const window = yield* projectionStore.getThreadSnapshotWindow(steer.threadId, {
+        rowLimit: 10,
+      });
+      for (const { projection } of [full, window]) {
+        assert.deepEqual(
+          projection.visibleTurnItems.map((row) => row.sourceItemId),
+          [prompt.id],
+        );
+      }
+    }),
+  );
+
   it.effect("stores a bounded copy of a large file-change diff in both SQLite tables", () =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;

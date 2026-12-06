@@ -107,6 +107,13 @@ export function threadSteersDuringCompaction(projection: Projection | null | und
   );
 }
 
+export function threadCanWithdrawSteers(projection: Projection | null | undefined): boolean {
+  if (projection == null) return false;
+  return (
+    resolveThreadProviderSession(projection)?.capabilities.turns.supportsSteerWithdrawal === true
+  );
+}
+
 function supportsSteering(turns: OrchestrationV2ProviderCapabilities["turns"]): boolean {
   return (
     turns.supportsActiveSteering ||

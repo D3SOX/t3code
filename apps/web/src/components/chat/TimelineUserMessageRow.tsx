@@ -42,6 +42,7 @@ import {
   Redo2Icon,
   PencilIcon,
   LinkIcon,
+  XIcon,
 } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
@@ -930,6 +931,11 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         <UserMessageIntentMarker
           intent={row.message.inputIntent}
           unread={row.projectedItem?.item.status === "pending"}
+          onWithdraw={
+            ctx.onWithdrawSteer === undefined
+              ? undefined
+              : () => ctx.onWithdrawSteer?.(row.message.id)
+          }
         />
       ) : null}
       {mediaAboveText ? (
@@ -1146,12 +1152,15 @@ const ACTIONS_REVEAL_CLASS_NAME =
 function UserMessageIntentMarker({
   intent,
   unread,
+  onWithdraw,
 }: {
   readonly intent: "steer" | "promoted_queued_to_steer";
   readonly unread: boolean;
+  /** Absent hides taking back an unread steer. */
+  readonly onWithdraw?: (() => void) | undefined;
 }) {
   const gt = useGT();
-  return (
+  const marker = (
     <SharedTooltipTrigger
       render={
         <div
@@ -1172,6 +1181,27 @@ function UserMessageIntentMarker({
         ? gt`Steer · waiting to be read`
         : gt({ context: "noun, a message that steers the running turn" })`Steer`}
     </SharedTooltipTrigger>
+  );
+  if (!unread || onWithdraw === undefined) return marker;
+  return (
+    <div className="flex items-center justify-end gap-0.5">
+      {marker}
+      <SharedTooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-micro"
+            variant="ghost-muted"
+            onClick={onWithdraw}
+            aria-label={gt`Take back this steer`}
+            data-user-message-withdraw-steer=""
+          />
+        }
+        label={gt`Take back this steer and edit it in the composer`}
+      >
+        <XIcon />
+      </SharedTooltipTrigger>
+    </div>
   );
 }
 

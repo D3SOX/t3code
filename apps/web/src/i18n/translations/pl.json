@@ -11662,6 +11662,8 @@
   "ad7ed8b0d622f0f2": "Sterowano bieżącą turą",
   "5661986afecc9e5e": "Sterowanie · czeka na odczytanie",
   "7aed2deab99c1f43": "Steruj",
+  "ef002484d01a9e73": "Wycofaj to sterowanie",
+  "4eee9644b4c26d7a": "Wycofaj to sterowanie i edytuj je w polu wiadomości",
   "6e597eeb80483dda": "Edytuj od tego miejsca",
   "5b30ae788fdc4fd0": "Wysyłanie…",
   "835b802a3c6cb7ef": [
@@ -12004,6 +12006,9 @@
     ]
   ],
   "9148aa99d92e4736": "Nie udało się przywrócić stanu wątku.",
+  "ac9846de104dbc5a": "Zanim wycofasz to sterowanie, poczekaj, aż załączniki zostaną przygotowane.",
+  "d3d926ebf84e8183": "Zanim wycofasz to sterowanie, zrób w polu wiadomości miejsce na jego załączniki.",
+  "ffcb1c9beec83fec": "Nie udało się wycofać sterowania.",
   "c1432981b7df3abf": ["Dostawca dla ", ["model"], " jest niedostępny."],
   "bce2fc5cb332bb18": ["Nie udało się przesłać załącznika '", ["name"], "'."],
   "bb01141792e41958": "Nie udało się wczytać cytowanej odpowiedzi",

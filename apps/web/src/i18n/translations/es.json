@@ -10677,6 +10677,8 @@
   "ad7ed8b0d622f0f2": "Redirigió el turno activo",
   "5661986afecc9e5e": "Redirección · esperando a que se lea",
   "7aed2deab99c1f43": "Redirección",
+  "ef002484d01a9e73": "Retirar esta redirección",
+  "4eee9644b4c26d7a": "Retirar esta redirección y editarla en el editor",
   "6e597eeb80483dda": "Editar desde aquí",
   "5b30ae788fdc4fd0": "Enviando…",
   "835b802a3c6cb7ef": [
@@ -11015,6 +11017,9 @@
     ]
   ],
   "9148aa99d92e4736": "No se pudo revertir el estado del hilo.",
+  "ac9846de104dbc5a": "Espera a que terminen de prepararse los adjuntos antes de retirar esta redirección.",
+  "d3d926ebf84e8183": "Haz espacio en el editor para los adjuntos de esta redirección antes de retirarla.",
+  "ffcb1c9beec83fec": "No se pudo retirar la redirección.",
   "c1432981b7df3abf": ["El proveedor de ", ["model"], " no está disponible."],
   "bce2fc5cb332bb18": ["No se pudo subir el adjunto '", ["name"], "'."],
   "bb01141792e41958": "No se pudo cargar la respuesta citada",

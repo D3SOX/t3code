@@ -1399,6 +1399,7 @@ function ThreadRouteContent(
         composerDraftKey={composer.composerDraftKey}
         followUpBehavior={composer.followUpBehavior}
         canSteerActiveTurn={composer.canSteerActiveTurn}
+        canWithdrawSteers={composer.canWithdrawSteers}
         isSavingQueuedEdit={composer.isSavingQueuedEdit}
         onCancelQueuedRunEdit={composer.cancelQueuedRunEdit}
         onRemoveQueuedEditAttachment={composer.onRemoveQueuedEditAttachment}

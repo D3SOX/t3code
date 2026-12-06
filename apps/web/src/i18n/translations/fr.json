@@ -10744,6 +10744,8 @@
   "ad7ed8b0d622f0f2": "A réorienté le tour actif",
   "5661986afecc9e5e": "Réorientation · en attente de lecture",
   "7aed2deab99c1f43": "Réorientation",
+  "ef002484d01a9e73": "Retirer cette réorientation",
+  "4eee9644b4c26d7a": "Retirer cette réorientation et la modifier dans l’éditeur",
   "6e597eeb80483dda": "Modifier à partir d’ici",
   "5b30ae788fdc4fd0": "Envoi…",
   "835b802a3c6cb7ef": [
@@ -11078,6 +11080,9 @@
     ]
   ],
   "9148aa99d92e4736": "Échec de la restauration de l’état du fil.",
+  "ac9846de104dbc5a": "Attendez la fin de la préparation des pièces jointes avant de retirer cette réorientation.",
+  "d3d926ebf84e8183": "Libérez de la place dans l’éditeur pour les pièces jointes de cette réorientation avant de la retirer.",
+  "ffcb1c9beec83fec": "Impossible de retirer la réorientation.",
   "c1432981b7df3abf": ["Le fournisseur de ", ["model"], " est indisponible."],
   "bce2fc5cb332bb18": ["Échec de l’envoi de la pièce jointe '", ["name"], "'."],
   "bb01141792e41958": "Impossible de charger la réponse citée",

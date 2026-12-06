@@ -260,6 +260,7 @@ import {
   isHandoffRequestActivityGroup,
   isSecretRequestActivityGroup,
   type ThreadFeedEntry,
+  type ThreadFeedMessage,
   type ThreadFeedLatestRun,
   messageFoldRunId,
   threadFeedEntryMatchesSource,
@@ -401,6 +402,8 @@ export interface ThreadFeedProps {
   readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
   readonly dispatchingMessageId: MessageId | null;
   readonly onEditPendingMessage: ((message: QueuedThreadMessage) => void) | null;
+  /** Takes back an unread steer into the composer; null hides it. */
+  readonly onWithdrawSteer?: ((message: ThreadFeedMessage) => void) | null | undefined;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   /** Null while the thread's creation is queued: reading detail then caches a not-found as deleted. */
@@ -2033,6 +2036,7 @@ function renderFeedEntry(
     | "skills"
     | "dispatchingMessageId"
     | "onEditPendingMessage"
+    | "onWithdrawSteer"
     | "threadId"
     | "workspaceRoot"
     | "worktreeSetup"
@@ -2722,6 +2726,21 @@ function renderFeedEntry(
                     {intentBadge.label}
                   </Text>
                 </View>
+              ) : null}
+              {intentBadge &&
+              props.onWithdrawSteer != null &&
+              message.projectedItem?.item.status === "pending" &&
+              // The composer cannot take a sent message's files back on mobile.
+              attachments.length === 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={m(msg("Take back this steer"))}
+                  hitSlop={8}
+                  className="size-7 items-center justify-center"
+                  onPress={() => props.onWithdrawSteer?.(message)}
+                >
+                  <SymbolView name="xmark" size={12} tintColor={iconSubtleColor} />
+                </Pressable>
               ) : null}
               {intentBadge ? (
                 <Text
@@ -4466,6 +4485,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             setupDetailsOpen,
             onOpenSetupDetails: openSetupDetails,
             onEditPendingMessage: props.onEditPendingMessage,
+            onWithdrawSteer: props.onWithdrawSteer,
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             onCiteAssistantText: props.onCiteAssistantText,
             threadId: props.threadId,

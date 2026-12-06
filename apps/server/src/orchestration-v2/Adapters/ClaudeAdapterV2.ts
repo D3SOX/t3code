@@ -709,6 +709,7 @@ export const ClaudeProviderCapabilitiesV2 = {
     supportsNativeResume: true,
     supportsActiveSteering: true,
     activeSteeringInterruptsTools: false,
+    supportsSteerWithdrawal: true,
     supportsSteeringByInterruptRestart: false,
     supportsQueuedMessages: true,
     terminalStatusQuality: "strong",
@@ -852,6 +853,10 @@ export interface ClaudeAgentSdkQuerySession {
     mode: PermissionMode,
   ) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
   readonly renameSession: (title: string) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
+  /** Drops a prompt Claude has not dequeued yet. False when it already did. */
+  readonly cancelAsyncMessage?: (
+    uuid: string,
+  ) => Effect.Effect<boolean, ClaudeAgentSdkQueryRunnerError>;
   readonly stopTask: (taskId: string) => Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
   readonly backgroundTasks: (
     toolUseId: string,
@@ -1100,6 +1105,7 @@ async function sendClaudeControlRequest(
       | "mcp_call"
       | "list_permission_rules"
       | "rename_session"
+      | "cancel_async_message"
       | "mcp_authenticate"
       | "mcp_oauth_callback_url";
     readonly [key: string]: unknown;
@@ -1343,6 +1349,15 @@ export type ClaudeAgentSdkProtocolLogEvent =
       readonly payload: {
         readonly type: "query.stop_task";
         readonly taskId: string;
+      };
+    }
+  | {
+      readonly direction: "outgoing";
+      readonly stage: "decoded";
+      readonly payload: {
+        readonly type: "query.cancel_async_message";
+        readonly uuid: string;
+        readonly cancelled: boolean;
       };
     }
   | {
@@ -2182,6 +2197,24 @@ export const layerQueryRunner: Layer.Layer<
                   type: "query.rename_session",
                   title,
                 },
+              }),
+            ),
+          ),
+        cancelAsyncMessage: (uuid) =>
+          Effect.tryPromise({
+            try: () =>
+              sendClaudeControlRequest(queryRuntime, {
+                subtype: "cancel_async_message",
+                message_uuid: uuid,
+              }),
+            catch: (cause) => queryRunnerError(cause, "cancelAsyncMessage"),
+          }).pipe(
+            Effect.map((reply) => Predicate.isObject(reply) && reply.cancelled === true),
+            Effect.tap((cancelled) =>
+              logProtocolEvent({
+                direction: "outgoing",
+                stage: "decoded",
+                payload: { type: "query.cancel_async_message", uuid, cancelled },
               }),
             ),
           ),
@@ -6864,6 +6897,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         >();
         // Claude reports a stopped workflow's members as failed; this is the only evidence it was Stop.
         const workflowStopRequestedAt = new Map<string, number>();
+        // Steer uuids being taken back; Claude's cancelled lifecycle for them must not requeue them.
+        const withdrawingSteers = new Set<string>();
         // Buffered idle outcomes must not settle a resumed child again.
         const appliedSubagentOutcomes = new WeakSet<SDKMessage>();
         // A forked skill's frames arrive only after its task_notification; hold that until they are in.
@@ -10355,7 +10390,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const emitSteerStatus = (
           context: ActiveClaudeTurnContext,
           messageId: MessageId,
-          status: "pending" | "completed" | "cancelled",
+          status: "pending" | "completed" | "cancelled" | "withdrawn",
           atPromptStart = false,
         ) =>
           emitProviderEvent({
@@ -10424,7 +10459,17 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ? context.pendingSteers.get(lifecycle.uuid)
               : undefined;
           if (dropped === undefined || lifecycle === null) return;
-          context.pendingSteers.delete(lifecycle.uuid);
+          if (withdrawingSteers.has(lifecycle.uuid)) return;
+          yield* releaseUnreadSteer(context, lifecycle.uuid);
+        });
+
+        const releaseUnreadSteer = Effect.fnUntraced(function* (
+          context: ActiveClaudeTurnContext,
+          uuid: string,
+        ) {
+          const dropped = context.pendingSteers.get(uuid);
+          if (dropped === undefined) return;
+          context.pendingSteers.delete(uuid);
           // The follow-up turn sends the same files and notes again.
           if (
             dropped.appContextOffered !== undefined &&
@@ -16260,6 +16305,51 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ),
               Effect.onError(() => Effect.sync(() => workflowStopRequestedAt.delete(taskId))),
             );
+          }),
+          withdrawSteer: Effect.fn("ClaudeAdapterV2.withdrawSteer")(function* ({
+            providerThread,
+            messageId,
+          }) {
+            const liveQuery = yield* Ref.get(queryContext);
+            const context = yield* Ref.get(activeTurn);
+            const pending =
+              context === null
+                ? undefined
+                : [...context.pendingSteers].find(
+                    ([, steer]) => steer.messageId === messageId && steer.liveQuery === liveQuery,
+                  );
+            if (
+              liveQuery === null ||
+              context === null ||
+              liveQuery.nativeThreadId !== providerThread.nativeThreadRef?.nativeId ||
+              pending === undefined
+            ) {
+              return false;
+            }
+            const [uuid] = pending;
+            const cancel = liveQuery.query.cancelAsyncMessage;
+            if (cancel === undefined) {
+              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                driver: CLAUDE_PROVIDER,
+                detail: "This Claude query cannot take back a steer.",
+              });
+            }
+            withdrawingSteers.add(uuid);
+            const withdrawn = yield* cancel(uuid).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderAdapter.ProviderAdapterProtocolError({
+                    driver: CLAUDE_PROVIDER,
+                    detail: "Steer withdrawal request failed",
+                    cause,
+                  }),
+              ),
+              Effect.ensuring(Effect.sync(() => withdrawingSteers.delete(uuid))),
+            );
+            if (!withdrawn) return false;
+            yield* emitSteerStatus(context, messageId, "withdrawn");
+            yield* releaseUnreadSteer(context, uuid);
+            return true;
           }),
           awaitBackgroundTasks: Effect.fn("ClaudeAdapterV2.awaitBackgroundTasks")(
             function* ({ providerThread, taskIds, awaited }) {

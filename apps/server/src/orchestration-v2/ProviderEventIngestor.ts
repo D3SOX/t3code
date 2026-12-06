@@ -682,10 +682,12 @@ export const layer: Layer.Layer<
                 threadId: input.event.threadId,
                 itemId: idAllocator.derive.userTurnItem({ messageId: input.event.messageId }),
               });
+              const withdrawn = input.event.status === "withdrawn";
+              const status = withdrawn ? "cancelled" : input.event.status;
               if (
                 item?.type !== "user_message" ||
                 item.runId !== input.event.runId ||
-                item.status === input.event.status ||
+                item.status === status ||
                 (item.status !== "pending" && item.status !== "completed")
               ) {
                 return [];
@@ -697,7 +699,9 @@ export const layer: Layer.Layer<
                   threadId: item.threadId,
                   payload: {
                     ...item,
-                    status: input.event.status,
+                    status,
+                    // Its text went back to the composer, so the timeline hides it.
+                    ...(withdrawn ? { withdrawn: true as const } : {}),
                     completedAt: input.event.status === "pending" ? null : occurredAt,
                     updatedAt: occurredAt,
                   },

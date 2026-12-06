@@ -10809,6 +10809,8 @@
   "ad7ed8b0d622f0f2": "Hat die aktive Runde umgelenkt",
   "5661986afecc9e5e": "Umlenkung · wartet darauf, gelesen zu werden",
   "7aed2deab99c1f43": "Umlenkung",
+  "ef002484d01a9e73": "Umlenkung zurücknehmen",
+  "4eee9644b4c26d7a": "Umlenkung zurücknehmen und im Eingabefeld bearbeiten",
   "6e597eeb80483dda": "Ab hier bearbeiten",
   "5b30ae788fdc4fd0": "Wird gesendet…",
   "835b802a3c6cb7ef": [
@@ -11143,6 +11145,9 @@
     ]
   ],
   "9148aa99d92e4736": "Thread-Zustand konnte nicht zurückgesetzt werden.",
+  "ac9846de104dbc5a": "Warte, bis die Anhänge vorbereitet sind, bevor du diese Umlenkung zurücknimmst.",
+  "d3d926ebf84e8183": "Schaffe im Eingabefeld Platz für die Anhänge dieser Umlenkung, bevor du sie zurücknimmst.",
+  "ffcb1c9beec83fec": "Die Umlenkung konnte nicht zurückgenommen werden.",
   "c1432981b7df3abf": ["Der Anbieter für ", ["model"], " ist nicht verfügbar."],
   "bce2fc5cb332bb18": ["Anhang '", ["name"], "' konnte nicht hochgeladen werden."],
   "bb01141792e41958": "Die zitierte Antwort konnte nicht geladen werden",

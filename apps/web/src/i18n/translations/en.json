@@ -10532,6 +10532,8 @@
   "ad7ed8b0d622f0f2": "Steered the active turn",
   "5661986afecc9e5e": "Steer · waiting to be read",
   "7aed2deab99c1f43": "Steer",
+  "ef002484d01a9e73": "Take back this steer",
+  "4eee9644b4c26d7a": "Take back this steer and edit it in the composer",
   "6e597eeb80483dda": "Edit from here",
   "5b30ae788fdc4fd0": "Sending…",
   "835b802a3c6cb7ef": [
@@ -10866,6 +10868,9 @@
     ]
   ],
   "9148aa99d92e4736": "Failed to revert thread state.",
+  "ac9846de104dbc5a": "Wait for attachments to finish preparing before taking back this steer.",
+  "d3d926ebf84e8183": "Make room for this steer's attachments in the composer before taking it back.",
+  "ffcb1c9beec83fec": "Failed to take back the steer.",
   "c1432981b7df3abf": ["Provider for ", ["model"], " is unavailable."],
   "bce2fc5cb332bb18": ["Attachment '", ["name"], "' failed to upload."],
   "bb01141792e41958": "Could not load the cited response",

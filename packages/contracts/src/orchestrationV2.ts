@@ -380,6 +380,8 @@ export const OrchestrationV2TurnCapabilities = Schema.Struct({
   activeSteeringAcceptsAttachments: Schema.optional(Schema.Boolean),
   // Only where a steer leaves a running automatic compaction intact; otherwise clients queue.
   activeSteeringDuringCompaction: Schema.optional(Schema.Boolean),
+  // Takes back a steer the agent has not read yet.
+  supportsSteerWithdrawal: Schema.optional(Schema.Boolean),
   supportsSteeringByInterruptRestart: Schema.Boolean,
   supportsQueuedMessages: Schema.Boolean,
   terminalStatusQuality: Schema.Literals(["strong", "weak", "none"]),
@@ -2035,6 +2037,8 @@ export const OrchestrationV2TurnItem = Schema.Union([
     workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
     freshContext: OrchestrationV2Run.fields.freshContext,
     inputIntent: OrchestrationV2UserMessageInputIntent,
+    /** A steer its sender took back unread; hidden from the timeline. */
+    withdrawn: Schema.optional(Schema.Literal(true)),
     text: Schema.String,
     /** Same as the text of message `messageId`. */
     textOmitted: DedupedBodyMarker,
@@ -2957,6 +2961,8 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
     freshContext: OrchestrationV2Run.fields.freshContext,
     inputIntent: OrchestrationV2UserMessageInputIntent,
+    /** A steer its sender took back unread; hidden from the timeline. */
+    withdrawn: Schema.optional(Schema.Literal(true)),
     text: Schema.String,
     context: Schema.optional(OrchestrationMessageContext),
     attachments: Schema.Array(ChatAttachment),
@@ -4321,6 +4327,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
   stopWorkflow: "orchestration.stopWorkflow",
+  withdrawSteer: "orchestration.withdrawSteer",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
   launchThread: "orchestration.launchThread",
@@ -4724,6 +4731,35 @@ export const OrchestrationV2StopWorkflowInput = Schema.Struct({
 });
 export type OrchestrationV2StopWorkflowInput = typeof OrchestrationV2StopWorkflowInput.Type;
 
+export const OrchestrationV2WithdrawSteerInput = Schema.Struct({
+  threadId: ThreadId,
+  messageId: MessageId,
+});
+export type OrchestrationV2WithdrawSteerInput = typeof OrchestrationV2WithdrawSteerInput.Type;
+
+export class OrchestrationV2WithdrawSteerError extends Schema.TaggedError<OrchestrationV2WithdrawSteerError>()(
+  "OrchestrationV2WithdrawSteerError",
+  {
+    threadId: ThreadId,
+    messageId: MessageId,
+    reason: Schema.Literals(["already-read", "unsupported", "unavailable", "withdraw-failed"]),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    switch (this.reason) {
+      case "already-read":
+        return "The agent already read this steer.";
+      case "unsupported":
+        return "This provider cannot take back a steer.";
+      case "unavailable":
+        return "This steer has no live provider session.";
+      case "withdraw-failed":
+        return "Failed to take back the steer.";
+    }
+  }
+}
+
 export class OrchestrationV2StopWorkflowError extends Schema.TaggedError<OrchestrationV2StopWorkflowError>()(
   "OrchestrationV2StopWorkflowError",
   {
@@ -5022,6 +5058,10 @@ export const OrchestrationV2RpcSchemas = {
   },
   stopWorkflow: {
     input: OrchestrationV2StopWorkflowInput,
+    output: Schema.Void,
+  },
+  withdrawSteer: {
+    input: OrchestrationV2WithdrawSteerInput,
     output: Schema.Void,
   },
   forceStopThread: {

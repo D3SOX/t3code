@@ -2536,6 +2536,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       >["inputIntent"];
       readonly createdBy?: "user" | "agent" | "system";
       readonly messageId?: MessageId;
+      readonly withdrawn?: true;
       readonly runStatus?: string | undefined;
       readonly attemptId?: string | null;
       readonly attemptStatus?: string | null;
@@ -7384,6 +7385,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           input_intent: NonNullable<TimelineIndexItem["inputIntent"]> | null;
           created_by: "user" | "agent" | "system" | null;
           message_id: string | null;
+          withdrawn: number | null;
           status: OrchestrationV2TurnItem["status"];
           ordinal: number;
           persistent_output: number;
@@ -7395,7 +7397,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ${includeAttempts ? sql`attempt.status` : sql`NULL`} AS attempt_status,
           CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.inputIntent') END AS input_intent,
           CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.createdBy') END AS created_by,
-          CASE WHEN item.type IN ('user_message', 'assistant_message') THEN json_extract(item.payload_json, '$.messageId') END AS message_id
+          CASE WHEN item.type IN ('user_message', 'assistant_message') THEN json_extract(item.payload_json, '$.messageId') END AS message_id,
+          CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.withdrawn') END AS withdrawn
         FROM orchestration_v2_projection_turn_items AS item
         ${
           includeAttempts
@@ -7426,6 +7429,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ...(row.input_intent === null ? {} : { inputIntent: row.input_intent }),
           ...(row.created_by === null ? {} : { createdBy: row.created_by }),
           ...(row.message_id === null ? {} : { messageId: MessageId.make(row.message_id) }),
+          ...(row.withdrawn === 1 ? { withdrawn: true as const } : {}),
         }));
         const local: Array<TimelineIndexRow> = items.map((item) => ({
           sourceThreadId: threadId,
@@ -7563,6 +7567,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         input_intent: NonNullable<TimelineIndexItem["inputIntent"]> | null;
         created_by: "user" | "agent" | "system" | null;
         message_id: string | null;
+        withdrawn: number | null;
         status: OrchestrationV2TurnItem["status"];
         ordinal: number;
         persistent_output: number;
@@ -7576,7 +7581,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ${includePersistentOutput ? sql`item.inline_work_output` : sql`0`} AS persistent_output,
           CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.inputIntent') END AS input_intent,
           CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.createdBy') END AS created_by,
-          CASE WHEN item.type IN ('user_message', 'assistant_message') THEN json_extract(item.payload_json, '$.messageId') END AS message_id
+          CASE WHEN item.type IN ('user_message', 'assistant_message') THEN json_extract(item.payload_json, '$.messageId') END AS message_id,
+          CASE WHEN item.type = 'user_message' THEN json_extract(item.payload_json, '$.withdrawn') END AS withdrawn
         FROM orchestration_v2_projection_turn_items AS item
         LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = item.run_id
         ${
@@ -7607,6 +7613,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         ...(row.input_intent === null ? {} : { inputIntent: row.input_intent }),
         ...(row.created_by === null ? {} : { createdBy: row.created_by }),
         ...(row.message_id === null ? {} : { messageId: MessageId.make(row.message_id) }),
+        ...(row.withdrawn === 1 ? { withdrawn: true as const } : {}),
       }));
     });
     const localTimelineRow = (item: TimelineIndexItem): TimelineIndexRow => ({
@@ -7673,7 +7680,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       });
       // Only these runs can hide rows: every row of a rolled-back run, the queued turn of a
       // queued run or a cancelled one that never started, and the stop result of a replaced attempt.
-      // So the hidden rows are found without reading the thread.
+      // Besides them, only a withdrawn steer hides. So the hidden rows are found without reading the thread.
       const stoppedRuns = new Set(stopRequests.map((row) => row.run_id));
       const runsWithStatus = (...statuses: ReadonlyArray<OrchestrationV2Run["status"]>) =>
         hidingRuns.flatMap((run) => (statuses.includes(run.status) ? [String(run.id)] : []));
@@ -7689,11 +7696,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         type: OrchestrationV2TurnItem["type"];
         ordinal: number;
         input_intent: NonNullable<TimelineIndexItem["inputIntent"]> | null;
+        withdrawn: number | null;
       };
       const candidateColumns = sql`item.turn_item_id, item.run_id, item.node_id, item.type,
         item.ordinal, CASE WHEN item.type = 'user_message'
-          THEN json_extract(item.payload_json, '$.inputIntent') END AS input_intent`;
-      const [rolledBackRows, conversationRows] = yield* Effect.all([
+          THEN json_extract(item.payload_json, '$.inputIntent') END AS input_intent,
+        CASE WHEN item.type = 'user_message'
+          THEN json_extract(item.payload_json, '$.withdrawn') END AS withdrawn`;
+      const [rolledBackRows, conversationRows, withdrawnRows] = yield* Effect.all([
         rolledBack.length === 0
           ? Effect.succeed([])
           : sql<HiddenCandidate>`
@@ -7716,14 +7726,31 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     AND item.run_id IN (SELECT value FROM json_each(${encodeIdList(heldInput)})))
                   OR (item.type = 'run_interrupt_result'
                     AND item.run_id IN (SELECT value FROM json_each(${encodeIdList(steered)}))))`,
+        // Steers the user took back hide themselves whatever their run's status. They are
+        // cancelled, so the index seeks only the few cancelled inputs.
+        sql<HiddenCandidate>`
+          SELECT ${candidateColumns}
+          FROM orchestration_v2_projection_turn_items AS item
+            INDEXED BY orchestration_v2_projection_turn_items_thread_type_idx
+          WHERE item.thread_id = ${threadId} AND item.type = 'user_message'
+            AND item.status = 'cancelled'
+            AND json_extract(item.payload_json, '$.withdrawn') = 1`,
       ]);
-      const hidden = [...rolledBackRows, ...conversationRows].filter(
+      // A withdrawn steer of a rolled-back run is found twice.
+      const candidates = new Map(
+        [...rolledBackRows, ...conversationRows, ...withdrawnRows].map((row) => [
+          row.turn_item_id,
+          row,
+        ]),
+      );
+      const hidden = [...candidates.values()].filter(
         (row) =>
           !isVisible({
             type: row.type,
             runId: RunId.make(row.run_id),
             nodeId: row.node_id === null ? null : NodeId.make(row.node_id),
             ...(row.input_intent === null ? {} : { inputIntent: row.input_intent }),
+            ...(row.withdrawn === 1 ? { withdrawn: true as const } : {}),
           }),
       );
       /** Counts the visible rows that sort before the given ordinal and item id. */

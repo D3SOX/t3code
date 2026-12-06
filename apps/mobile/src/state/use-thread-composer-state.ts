@@ -9,6 +9,7 @@ import { compactBeforeSendTokens } from "@t3tools/client-runtime/state/context-w
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import {
   runStopRequested,
+  threadCanWithdrawSteers,
   threadSteersDuringCompaction,
 } from "@t3tools/client-runtime/state/thread-workflows";
 import { resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
@@ -1138,6 +1139,7 @@ export function useThreadComposerState(input: {
     composerDraftKey,
     followUpBehavior,
     canSteerActiveTurn,
+    canWithdrawSteers: threadCanWithdrawSteers(selectedThreadProjection?.projection),
     queueHeld,
     resumableRunId,
     canResume,
