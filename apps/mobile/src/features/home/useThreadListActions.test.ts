@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
   holdingRows: false,
   /** Rows a replay keeps held after the latest rows show. */
   heldReplay: false,
+  workingShelfEnabled: false,
+  skipThreadUnpinConfirmation: true as boolean | undefined,
   failedAction: null as string | null,
   titleOutcome: null as ThreadTitleRegenerationOutcome | null,
   archivedRefreshes: [] as string[],
@@ -31,7 +33,7 @@ const state = vi.hoisted(() => ({
     environmentId: string;
     input: { threadId: string; orderKey?: string; snoozedUntil?: string; reason?: string };
   }[],
-  dialogs: [] as { onConfirm: () => void }[],
+  dialogs: [] as { onConfirm: () => void; onCancel?: () => void }[],
   alerts: [] as {
     title: string;
     buttons?: { text: string; onPress?: () => void }[];
@@ -81,6 +83,7 @@ vi.mock("../../state/presentation", () => ({
 vi.mock("../../state/server", () => ({
   environmentServerConfigsAtom: "server-configs",
 }));
+vi.mock("../../state/preferences", () => ({ mobilePreferencesAtom: "mobile-preferences" }));
 vi.mock("../../state/atom-registry", async () => {
   const registry = (await import("effect/reactivity")).AtomRegistry.make();
   const stub = {
@@ -94,26 +97,32 @@ vi.mock("../../state/atom-registry", async () => {
           ? state.dropBusy
           : atom === "steady-shells-holding"
             ? state.holdingRows
-            : atom === "thread-shells"
-              ? state.shells
-              : atom === "queued-thread-keys" || atom === "pending-sync"
-                ? new Set<string>()
-                : new Map(
-                    [...state.scopes.keys()].map((environmentId) => [
-                      environmentId,
-                      {
-                        environment: {
-                          capabilities: {
-                            threadSettlement: true,
-                            threadSnooze: true,
-                            threadPinning: true,
-                            threadPinReorder: true,
-                            threadTitleRegeneration: true,
+            : atom === "mobile-preferences"
+              ? AsyncResult.success({
+                  workingShelfEnabled: state.workingShelfEnabled,
+                  skipThreadUnpinConfirmation: state.skipThreadUnpinConfirmation,
+                })
+              : atom === "thread-shells"
+                ? state.shells
+                : atom === "queued-thread-keys" || atom === "pending-sync"
+                  ? new Set<string>()
+                  : new Map(
+                      [...state.scopes.keys()].map((environmentId) => [
+                        environmentId,
+                        {
+                          environment: {
+                            capabilities: {
+                              threadSettlement: true,
+                              threadSnooze: true,
+                              threadPinning: true,
+                              threadPinReorder: true,
+                              threadActiveReorder: true,
+                              threadTitleRegeneration: true,
+                            },
                           },
                         },
-                      },
-                    ]),
-                  ),
+                      ]),
+                    ),
   };
   // Real atoms such as composerDraftsAtom go to a real registry; strings are stubbed state.
   return {
@@ -240,6 +249,8 @@ beforeEach(() => {
   state.dropBusy = false;
   state.holdingRows = false;
   state.heldReplay = false;
+  state.workingShelfEnabled = false;
+  state.skipThreadUnpinConfirmation = true;
   state.scopes = new Map([
     [primaryEnvironmentId, new Set([AuthOrchestrationOperateScope])],
     [otherEnvironmentId, new Set<string>()],
@@ -259,6 +270,30 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it.each([undefined, false, true])(
+  "requires confirmation unless explicitly skipped (%s)",
+  async (skip) => {
+    state.skipThreadUnpinConfirmation = skip;
+    const actions = useThreadListActions();
+    const thread = makeThread();
+    const pending = actions.unpinThread(thread);
+    if (skip === true) {
+      expect(await pending).toBe(true);
+      expect(state.dialogs).toEqual([]);
+    } else {
+      expect(state.requests).toEqual([]);
+      expect(state.dialogs).toHaveLength(1);
+      state.dialogs[0]!.onCancel!();
+      expect(await pending).toBe(false);
+      expect(state.requests).toEqual([]);
+      const confirmed = actions.unpinThread(thread);
+      state.dialogs[1]!.onConfirm();
+      expect(await confirmed).toBe(true);
+    }
+    expect(state.requests.map(({ action }) => action)).toEqual(["unpin"]);
+  },
+);
+
 describe("thread list operation permissions", () => {
   it.each(mutationCases)("%s requires the target environment's permission", async (handler) => {
     await useThreadListActions()[handler](
@@ -269,7 +304,23 @@ describe("thread list operation permissions", () => {
     expect(state.requests).toEqual([]);
   });
 
-  it("rechecks permission after a retained delete confirmation, then clears the draft", async () => {
+  it.each(["confirmDeleteThread", "unpinThread"] as const)(
+    "rechecks permission after %s confirmation",
+    async (action) => {
+      state.skipThreadUnpinConfirmation = false;
+      const result = useThreadListActions()[action](makeThread());
+      const confirm = state.dialogs[0]?.onConfirm;
+      expect(confirm).toBeTypeOf("function");
+      state.scopes.get(primaryEnvironmentId)!.clear();
+
+      await confirm!();
+      await result;
+
+      expect(state.requests).toEqual([]);
+    },
+  );
+
+  it("clears the draft once a retained delete confirmation succeeds", async () => {
     const draft = { text: "unsent", attachments: [] };
     appAtomRegistry.set(composerDraftsAtom, { "primary:thread": draft, "primary:other": draft });
     useThreadListActions().confirmDeleteThread(makeThread());
@@ -293,6 +344,31 @@ describe("thread list operation permissions", () => {
 });
 
 describe("pinned thread operation permissions", () => {
+  it("moves Active threads without writing hidden Working rows", async () => {
+    state.workingShelfEnabled = true;
+    const moved = makeThread({ createdAt: "2026-09-01T00:00:00.000Z" });
+    state.shells = [
+      moved,
+      makeThread({ id: ThreadId.make("neighbor"), createdAt: "2026-09-02T00:00:00.000Z" }),
+      makeThread({
+        id: ThreadId.make("working"),
+        createdAt: "2026-09-03T00:00:00.000Z",
+        runtime: {
+          status: "running",
+          activeRunId: null,
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "Codex",
+          lastError: null,
+          updatedAt: "2026-09-03T00:00:00.000Z",
+        },
+      }),
+    ];
+    expect(await useThreadListActions().moveThread(moved, "up")).toBe(true);
+    expect(state.requests.map(({ action, input }) => [action, input.threadId])).toEqual([
+      ["reorderActive", "thread"],
+    ]);
+  });
+
   it("moves a keyed thread past a read-only neighbor without writing that neighbor", async () => {
     const moved = makeThread({ pinnedAt: "2026-09-02T00:00:00.000Z", pinOrderKey: "m" });
     state.shells = [

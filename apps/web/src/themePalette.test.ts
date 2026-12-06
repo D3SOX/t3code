@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
 
 import {
   getThemeColorsForMode,
@@ -18,6 +19,7 @@ import {
   CUSTOM_THEMES_STORAGE_KEY,
   createVividThemeColors,
   themeColorToHex,
+  themeAllowsSidebarArtwork,
   toCanonicalThemeColor,
   THEME_FILE_VERSION,
 } from "./themePalette";
@@ -51,6 +53,10 @@ function contrastRatio(first: string, second: string): number {
 }
 
 describe("theme files", () => {
+  it.each(BUILT_IN_THEMES)("allows environment artwork with $label", (theme) => {
+    expect(themeAllowsSidebarArtwork(theme.id)).toBe(true);
+  });
+
   it("derives readable, distinctive vivid palettes from exact seeds", () => {
     const seeds: ReadonlyArray<["light" | "dark", string, string]> = [
       ["light", "#f4f9f2", "#1d8a4e"],

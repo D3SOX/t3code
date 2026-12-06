@@ -76,6 +76,10 @@ describe("composer list indentation", () => {
       expect(edit.cursorAfter).toBe(cursor);
     },
   );
+
+  it("leaves a top-level item alone so Shift+Tab can still switch Build/Plan", () => {
+    expect(listOutdentForTab("- item", 6, 6)).toBeNull();
+  });
 });
 
 describe("nextOrderedMarkerText", () => {

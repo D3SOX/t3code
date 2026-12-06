@@ -3,6 +3,7 @@ import * as ThreadOrder from "@t3tools/client-runtime/state/thread-order";
 import { m } from "../../i18n/messages";
 
 export {
+  activeRowAnchor,
   applyPendingThreadOrder,
   computeThreadMoveAvailability,
   createPendingThreadOrder,
@@ -10,6 +11,7 @@ export {
   reconcilePendingThreadOrder,
   threadDropLifecycle,
   threadOrderAfterMove,
+  type ActiveRowAnchor,
   type OrderRow,
   type PendingThreadOrder,
   type ThreadDragSection,

@@ -29,7 +29,7 @@ import {
   threadListV2LayoutTime,
   type ThreadListV2Item,
 } from "./threadListV2";
-import { computeThreadMoveAvailability } from "./threadOrder";
+import { activeRowAnchor, computeThreadMoveAvailability } from "./threadOrder";
 
 /**
  * Screens' select handlers read the content-only key set; a fresh one per list rebuild gave
@@ -102,7 +102,7 @@ function visibleReorderSupportMask(
   items: ReadonlyArray<ThreadListV2Item>,
   pinReorderEnvironmentIds: ReadonlySet<EnvironmentId>,
   activeReorderEnvironmentIds: ReadonlySet<EnvironmentId>,
-  workingShelfEnabled: boolean,
+  activeReorderDisabled: boolean,
 ): string {
   let mask = "";
   let hasReorderable = false;
@@ -111,7 +111,7 @@ function visibleReorderSupportMask(
       !item.snoozed &&
       (item.pinned
         ? pinReorderEnvironmentIds.has(item.thread.environmentId)
-        : !workingShelfEnabled && activeReorderEnvironmentIds.has(item.thread.environmentId));
+        : !activeReorderDisabled && activeReorderEnvironmentIds.has(item.thread.environmentId));
     if (supported) {
       mask += "1";
       hasReorderable = true;
@@ -186,14 +186,17 @@ export function useThreadListV2(input: {
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListV2ProjectFolders | null;
+  readonly watchingShelfExpanded?: boolean;
   readonly snoozedShelfExpanded: boolean;
   readonly settledShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
+  readonly pinnedShelfExpanded: boolean;
+  readonly activeShelfExpanded: boolean;
 }) {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
   const { threads, workingShelfEnabled, projectFolders = null } = input;
-  const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
+  const activeReorderDisabled = projectFolders !== null;
   const layoutTime = useMemo(
     () => threadListV2LayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
     [threads, input.now, input.searchQuery],
@@ -230,6 +233,9 @@ export function useThreadListV2(input: {
             settlementEnvironmentIds: input.settlementEnvironmentIds,
             snoozeEnvironmentIds: input.snoozeEnvironmentIds,
             queuedThreadKeys: input.queuedThreadKeys,
+            workingShelfEnabled,
+            isWorking: inbox.isWorking,
+            inboxReturnAt: inbox.returnedAt,
           }),
     }),
     [
@@ -240,6 +246,9 @@ export function useThreadListV2(input: {
       input.snoozeEnvironmentIds,
       input.queuedThreadKeys,
       activeReorderDisabled,
+      workingShelfEnabled,
+      inbox.isWorking,
+      inbox.returnedAt,
     ],
   );
   const pinnedReorderMask =
@@ -263,6 +272,7 @@ export function useThreadListV2(input: {
             allThreads: threads,
             section,
             pendingOrder: input.pendingOrder,
+            activeAnchor: activeRowAnchor(workingShelfEnabled, inbox.returnedAt),
             reorderableEnvironmentIds: reorderableEnvironmentIdsForMask(ordered, reorderMask),
             ordered,
           });
@@ -279,6 +289,8 @@ export function useThreadListV2(input: {
     pinnedReorderMask,
     activeReorderMask,
     activeReorderDisabled,
+    workingShelfEnabled,
+    inbox.returnedAt,
   ]);
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const scopes = useMemo(
@@ -322,6 +334,7 @@ export function useThreadListV2(input: {
         workingShelfEnabled,
         workingShelfExpanded: input.workingShelfExpanded,
         projectFolders,
+        watchingShelfExpanded: input.watchingShelfExpanded,
         inboxReturnAt: inbox.returnedAt,
         isWorking: inbox.isWorking,
         snoozedShelfExpanded: input.snoozedShelfExpanded,
@@ -357,6 +370,7 @@ export function useThreadListV2(input: {
       workingShelfEnabled,
       input.workingShelfExpanded,
       projectFolders,
+      input.watchingShelfExpanded,
       inbox.returnedAt,
       inbox.isWorking,
       input.snoozedShelfExpanded,
@@ -402,9 +416,16 @@ export function useThreadListV2(input: {
       items: layout.items,
       pendingTasks,
       projectFolders: layout.projectFolders,
+      pinnedShelfExpanded: input.pinnedShelfExpanded,
+      activeShelfExpanded: input.activeShelfExpanded,
+      selectedThreadKey: input.selectedThreadKey,
       workingCount: layout.workingCount,
+      workingShelfEnabled: input.workingShelfEnabled,
       workingShelfExpanded: input.workingShelfExpanded,
       workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
+      watchingCount: layout.watchingCount,
+      watchingShelfExpanded: input.watchingShelfExpanded,
+      watchingShelfHeaderIndex: layout.watchingShelfHeaderIndex,
       snoozedCount: layout.snoozedCount,
       snoozedShelfExpanded: input.snoozedShelfExpanded,
       snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
@@ -415,7 +436,6 @@ export function useThreadListV2(input: {
       snoozeEnvironmentIds: input.snoozeEnvironmentIds,
       pinReorderEnvironmentIds: visibleReorderEnvironmentIds.pinReorderEnvironmentIds,
       activeReorderEnvironmentIds: visibleReorderEnvironmentIds.activeReorderEnvironmentIds,
-      workingShelfEnabled: activeReorderDisabled,
       queuedThreadKeys: input.queuedThreadKeys,
       moveAvailability,
       shelfPreferencesLoading: !input.shelfPreferencesLoaded,
@@ -424,13 +444,17 @@ export function useThreadListV2(input: {
   }, [
     layout,
     pendingTasks,
+    input.pinnedShelfExpanded,
+    input.activeShelfExpanded,
+    input.selectedThreadKey,
+    input.workingShelfEnabled,
     input.workingShelfExpanded,
+    input.watchingShelfExpanded,
     input.snoozedShelfExpanded,
     input.settledShelfExpanded,
     input.now,
     input.snoozeEnvironmentIds,
     visibleReorderMask,
-    activeReorderDisabled,
     input.queuedThreadKeys,
     moveAvailability,
     input.shelfPreferencesLoaded,
