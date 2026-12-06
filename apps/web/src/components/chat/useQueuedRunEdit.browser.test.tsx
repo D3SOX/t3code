@@ -335,7 +335,8 @@ describe("useQueuedRunEdit", () => {
     await beginChangedEdit(hook);
     const fragment = '    if ready:\n        print("go")';
     await act(() => requireHook(hook).saveEdit(savedContent(`\n${fragment}\n`), () => {}));
-    expect(mocks.editQueuedRun).toHaveBeenCalledExactlyOnceWith(
+    // The first call held the queue when the edit began.
+    expect(mocks.editQueuedRun).toHaveBeenLastCalledWith(
       expect.objectContaining({ input: expect.objectContaining({ text: fragment }) }),
     );
   });

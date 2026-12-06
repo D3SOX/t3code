@@ -366,7 +366,7 @@ export function QueuedRunsControl({
                       replaceComposerContextReferences(item.text, (reference) => reference.label),
                     ),
                   );
-              const previewText = assistantCitationsToPlainText(messageText).trim();
+              const previewText = assistantCitationsToPlainText(messageText);
               const rowRunId = item.runId;
               const rowServerIndex = item.serverIndex;
               const isEditing = rowRunId !== null && rowRunId === props.editingRunId;
@@ -525,7 +525,7 @@ export function QueuedRunsControl({
                           </TooltipTrigger>
                           <TooltipPopup
                             side="top"
-                            className="max-w-96 break-words"
+                            className="max-w-96 whitespace-pre-wrap break-words"
                             dir={markdownProseDirection(previewText)}
                           >
                             {previewText}

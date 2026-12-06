@@ -789,7 +789,13 @@ export function buildThreadListV2ListItems(input: {
       ...visibleRows(threadItems.slice(0, pinnedCount), input.pinnedShelfExpanded !== false),
     );
   }
-  if (pinnedCount > 0 || activeEnd > pinnedCount || pendingItems.length > 0) {
+  if (
+    pinnedCount > 0 ||
+    activeEnd > pinnedCount ||
+    pendingItems.length > 0 ||
+    // Collapsed project folders list no rows, but collapsing Active must stay reversible.
+    (input.projectFolders?.length ?? 0) > 0
+  ) {
     result.push({
       type: "v2-section",
       key: "v2-active-header",

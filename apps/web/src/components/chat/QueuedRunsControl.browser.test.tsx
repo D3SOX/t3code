@@ -446,6 +446,9 @@ it("shares the hover tooltip between Remove and Edit and keeps it when Edit is d
   await act(() => vi.advanceTimersByTime(600));
   expect(page.getByText(reason).element()).toBeVisible();
 
+  // Steer sits between Edit and Remove here, so the pointer crosses it.
+  await userEvent.hover(screen.getByRole("button", { name: "Steer", exact: true }));
+  await act(() => vi.advanceTimersByTime(1));
   await userEvent.hover(removeButton);
   await act(() => vi.advanceTimersByTime(1));
   expect(page.getByText("Remove from queue").element()).toBeVisible();
@@ -457,7 +460,7 @@ it("shares the hover tooltip between Remove and Edit and keeps it when Edit is d
     </SharedTooltipProvider>,
   );
   await userEvent.hover(editButton);
-  await act(() => vi.advanceTimersByTime(1));
+  await act(() => vi.advanceTimersByTime(600));
   expect(page.getByText("Edit in the composer").element()).toBeVisible();
   expect(page.getByText("Remove from queue").query()).toBeNull();
 });

@@ -229,7 +229,8 @@ function ThreadArrangementSheet(props: { onClose: () => void }) {
     const active = getThreadListV2OrderedSection({
       ...shared,
       section: "active",
-      workingShelfEnabled,
+      // Project folders replace the Working shelf, so its rows stay in Active, as on Home.
+      workingShelfEnabled: workingShelfEnabled && !boringSidebarEnabled,
       inboxReturnAt: threadListInboxReturns.returnedAt,
     });
     const visible = new Set([
