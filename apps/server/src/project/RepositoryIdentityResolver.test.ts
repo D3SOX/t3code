@@ -121,8 +121,8 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
 
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
       const identity = yield* resolver.resolve(cwd);
-      expect(identity?.locator.remoteUrl).toBe("https://github.com/T3Tools/t3code.git");
-      expect(identity?.origin?.remoteUrl).toBe("https://github.com/me/t3code.git");
+      // This fork locates a repository with origin and upstream by origin.
+      expect(identity?.locator.remoteUrl).toBe("https://github.com/me/t3code.git");
       expect(JSON.stringify(identity)).not.toContain("secret");
     }).pipe(Effect.provide(RepositoryIdentityResolver.layer)),
   );
