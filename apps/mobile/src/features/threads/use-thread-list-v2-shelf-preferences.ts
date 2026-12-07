@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
+import { useMemo } from "react";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -35,6 +36,14 @@ export function useThreadListV2ShelfPreferences() {
   const workingShelfEnabled = loaded && preferencesResult.value.workingShelfEnabled !== false;
   const workingShelfExpanded =
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
+  const boringSidebarEnabled = loaded && preferencesResult.value.boringSidebarEnabled === true;
+  const collapsedFolders = loaded
+    ? preferencesResult.value.threadListCollapsedProjectFolders
+    : null;
+  const collapsedProjectFolderKeys = useMemo(
+    () => new Set(collapsedFolders ?? []),
+    [collapsedFolders],
+  );
   const watchingShelfExpanded =
     loaded && preferencesResult.value.threadListWatchingShelfExpanded === true;
 
@@ -63,6 +72,16 @@ export function useThreadListV2ShelfPreferences() {
       }),
     });
   };
+  const toggleProjectFolder = (folderKey: string) => {
+    if (!loaded) return;
+    void savePreferences({
+      transform: (current) => {
+        const next = new Set(current.threadListCollapsedProjectFolders ?? []);
+        if (!next.delete(folderKey)) next.add(folderKey);
+        return { threadListCollapsedProjectFolders: [...next] };
+      },
+    });
+  };
   const toggleWatchingShelf = () => {
     if (!loaded) return;
     void savePreferences({
@@ -71,6 +90,7 @@ export function useThreadListV2ShelfPreferences() {
       }),
     });
   };
+
   return {
     loaded,
     pinnedShelfExpanded,
@@ -81,10 +101,13 @@ export function useThreadListV2ShelfPreferences() {
     snoozedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
+    boringSidebarEnabled,
+    collapsedProjectFolderKeys,
     watchingShelfExpanded,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
+    toggleProjectFolder,
     toggleWatchingShelf,
   } as const;
 }

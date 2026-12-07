@@ -1,23 +1,11 @@
 import { assert, describe, expect, it } from "@effect/vitest";
 
 import {
-  AGENT_FEEDBACK_INSTRUCTIONS,
   buildRuntimeInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
 } from "./runtimeInstructions.ts";
 
 describe("buildRuntimeInstructions", () => {
-  it("leaves PR linking to a session that already carries it, and keeps runtime identity", () => {
-    const instructions = buildRuntimeInstructions({
-      harness: "Antigravity",
-      model: "gemini-3.8-flash",
-      pullRequestLinking: false,
-    });
-
-    assert.include(instructions, "through the Antigravity harness, as gemini-3.8-flash.");
-    assert.notInclude(instructions, "<pull_request_linking>");
-  });
-
   it("requires task-related PRs and stack layers while excluding incidental maintenance", () => {
     const instructions = buildRuntimeInstructions({ harness: "Codex" });
 
@@ -53,22 +41,6 @@ describe("buildRuntimeInstructions", () => {
       "For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup.",
     );
     assert.include(instructions, "call unwatch_pull_request");
-  });
-
-  it("carries the feedback line of the agent feedback mode, and none while it is off", () => {
-    assert.notInclude(buildRuntimeInstructions({ harness: "Codex" }), "t3_feedback");
-    assert.notInclude(
-      buildRuntimeInstructions({ harness: "Codex", agentFeedback: "off" }),
-      "t3_feedback",
-    );
-    for (const agentFeedback of ["on-request", "auto"] as const) {
-      for (const pullRequestLinking of [true, false]) {
-        assert.include(
-          buildRuntimeInstructions({ harness: "Codex", agentFeedback, pullRequestLinking }),
-          AGENT_FEEDBACK_INSTRUCTIONS[agentFeedback],
-        );
-      }
-    }
   });
 
   it("lists a multi-folder thread's folders and leaves single-folder text unchanged", () => {

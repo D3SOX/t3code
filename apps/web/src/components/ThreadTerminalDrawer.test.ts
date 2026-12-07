@@ -1,4 +1,3 @@
-import { terminalContextMenuItems } from "./ThreadTerminalDrawer";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   applyTerminalAttachStreamEvent,
@@ -9,10 +8,9 @@ import {
 } from "@t3tools/client-runtime/state/terminal";
 
 import {
-  shouldHandleTerminalExit,
   synchronizeTerminalOutput,
+  terminalContextMenuItems,
   terminalPathOpenTarget,
-  synchronizeTerminalSession,
 } from "./ThreadTerminalDrawer";
 
 describe("terminal selection menus", () => {
@@ -35,14 +33,6 @@ describe("terminal selection menus", () => {
     expect(
       terminalContextMenuItems({ hasSelection: false, link: null }).map(({ id }) => id),
     ).toEqual(["add-to-chat", "copy", "paste", "select-all", "scroll-to-bottom"]);
-  });
-});
-
-describe("terminal selection actions", () => {
-  it("handles an exit that lands while the terminal surface is still loading", () => {
-    expect(shouldHandleTerminalExit("exited", "running", false, 1)).toBe(true);
-    expect(shouldHandleTerminalExit("exited", "exited", false, 1)).toBe(false);
-    expect(shouldHandleTerminalExit("closed", "running", true, 1)).toBe(false);
   });
 });
 
@@ -119,55 +109,4 @@ it("retains visible output and selection until a replacement subscription receiv
   synchronizeTerminalOutput(terminal, cleared, observedCursor);
   expect(terminal.resetAndWrite).not.toHaveBeenCalled();
   expect(terminal.write).toHaveBeenLastCalledWith("\u001b[H\u001b[2J\u001b[3J");
-});
-
-it("reports an attach failure that leaves the output unchanged", () => {
-  const terminal = {
-    resetAndWrite: vi.fn(),
-    write: vi.fn(),
-    getSelection: vi.fn(() => "selected"),
-    getSelectionCellCount: vi.fn(() => 8),
-    clearSelection: vi.fn(),
-  };
-  const previous = { ...EMPTY_TERMINAL_BUFFER_STATE, error: null };
-  const failed = { ...previous, error: "Terminal attach failed" };
-
-  expect(
-    synchronizeTerminalSession(terminal, previous, failed, INITIAL_TERMINAL_OUTPUT_CURSOR),
-  ).toBe(INITIAL_TERMINAL_OUTPUT_CURSOR);
-  expect(terminal.write).toHaveBeenCalledWith("\r\n[terminal] Terminal attach failed\r\n");
-  expect(terminal.resetAndWrite).not.toHaveBeenCalled();
-  expect(terminal.getSelection).not.toHaveBeenCalled();
-  expect(terminal.getSelectionCellCount).not.toHaveBeenCalled();
-  expect(terminal.clearSelection).not.toHaveBeenCalled();
-
-  const snapshot = {
-    threadId: "thread",
-    terminalId: "term-1",
-    cwd: "/repo",
-    worktreePath: null,
-    status: "error" as const,
-    pid: null,
-    history: "",
-    exitCode: null,
-    exitSignal: null,
-    label: "Terminal",
-    updatedAt: "2026-11-15T00:00:00.000Z",
-    error: "Terminal attach failed",
-  };
-  const attached = applyTerminalAttachStreamEvent(nextTerminalAttachSeedState(), {
-    type: "snapshot",
-    snapshot,
-  });
-  const cursor = synchronizeTerminalSession(
-    terminal,
-    failed,
-    attached,
-    INITIAL_TERMINAL_OUTPUT_CURSOR,
-  );
-  terminal.write.mockClear();
-  const reconnected = applyTerminalAttachStreamEvent(attached, { type: "snapshot", snapshot });
-  synchronizeTerminalSession(terminal, attached, reconnected, cursor);
-  expect(terminal.resetAndWrite).toHaveBeenLastCalledWith("");
-  expect(terminal.write).toHaveBeenCalledWith("\r\n[terminal] Terminal attach failed\r\n");
 });

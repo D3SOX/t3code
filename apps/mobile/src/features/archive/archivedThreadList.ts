@@ -1,14 +1,18 @@
-import {
-  createArchivedThreadSearchMatcher,
-  type ArchivedSnapshotEntry,
-} from "@t3tools/client-runtime/state/threads";
+import type { ArchivedSnapshotEntry } from "@t3tools/client-runtime/state/threads";
 import {
   scopeProject,
   scopeThreadShell,
   type EnvironmentProject,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { threadSearchSubject } from "@t3tools/client-runtime/state/thread-search";
 import type { EnvironmentId } from "@t3tools/contracts";
+import {
+  foldSearchQuery,
+  projectSearchPathTerm,
+  rankSearchItems,
+  scoreThreadSearch,
+} from "@t3tools/shared/paletteSearch";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 
@@ -27,6 +31,10 @@ function archiveTimestamp(thread: EnvironmentThreadShell): number {
   return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
+function matchesQuery(value: string | null, query: string): boolean {
+  return value?.toLocaleLowerCase().includes(query) ?? false;
+}
+
 export function buildArchivedThreadGroups(input: {
   readonly snapshots: ReadonlyArray<ArchivedSnapshotEntry>;
   readonly environmentLabels: Readonly<Record<string, string>>;
@@ -34,7 +42,8 @@ export function buildArchivedThreadGroups(input: {
   readonly searchQuery: string;
   readonly sortOrder: ArchivedThreadSortOrder;
 }): ReadonlyArray<ArchivedThreadGroup> {
-  const matchesSearch = createArchivedThreadSearchMatcher(input.searchQuery);
+  const query = input.searchQuery.trim().toLocaleLowerCase();
+  const foldedQuery = foldSearchQuery(input.searchQuery);
   const groups: ArchivedThreadGroup[] = [];
 
   for (const entry of input.snapshots) {
@@ -56,9 +65,20 @@ export function buildArchivedThreadGroups(input: {
     for (const rawProject of entry.snapshot.projects) {
       const project = scopeProject(entry.environmentId, rawProject);
       const projectThreads = threadsByProjectId.get(project.id) ?? [];
-      const matchingThreads = projectThreads.filter((thread) =>
-        matchesSearch(thread, project, environmentLabel),
-      );
+      const groupMatches =
+        query.length === 0 ||
+        matchesQuery(project.title, query) ||
+        matchesQuery(projectSearchPathTerm(project.workspaceRoot), query) ||
+        matchesQuery(environmentLabel, query);
+      // Threads match as in every other thread search; the list keeps its own order.
+      const matchingThreads = groupMatches
+        ? projectThreads
+        : rankSearchItems(projectThreads, (thread, options) =>
+            scoreThreadSearch(foldedQuery, threadSearchSubject(thread, null), 0, {
+              ...options,
+              picks: false,
+            }),
+          ).map(({ item }) => item);
 
       if (matchingThreads.length === 0) {
         continue;

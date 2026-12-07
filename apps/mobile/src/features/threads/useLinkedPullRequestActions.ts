@@ -25,6 +25,7 @@ import { Platform } from "react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
+import { notifyClipboardWriteStart } from "../../lib/clipboardWriteObserver";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import type { MenuProps } from "../../components/ui/Menu.types";
 import type { EnvironmentRuntimeState } from "../../state/remote-runtime-types";
@@ -230,8 +231,10 @@ export function useLinkedPullRequestActions(input: {
           : null,
         "app",
       );
-    else if (action === "copy") void Clipboard.setStringAsync(link.url);
-    else if (action === "browser")
+    else if (action === "copy") {
+      notifyClipboardWriteStart();
+      void Clipboard.setStringAsync(link.url);
+    } else if (action === "browser")
       void tryOpenExternalUrl(link.url, "pull-request").then((opened) => {
         if (!opened) {
           const term = changeRequestTermKind(

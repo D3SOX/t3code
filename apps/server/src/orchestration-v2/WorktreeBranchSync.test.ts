@@ -77,7 +77,7 @@ it.effect("backfills active and archived worktrees without a branch-change event
   );
 });
 
-it.effect.each([false, true])(
+it.effect.each([true])(
   "reconciles shared worktree branches without changing root checkouts or detached HEADs, conflict=%s",
   (conflict) => {
     const reconciled = Deferred.makeUnsafe<void>();

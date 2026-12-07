@@ -30,13 +30,14 @@ export function CompactBrandTitle(
   const titleOffset = brandTitleOffset();
   const { scale } = useAndroidControlSizing();
   const { mode } = useEnvironmentIdentification();
-  const artworkStage = mode === "artwork" && stageLabel !== "Beta" ? stageLabel : null;
-  const showPill = mode === "pill" && stageLabel !== "Beta";
+  const artworkStage = mode === "artwork" ? stageLabel : null;
+  const showPill = mode === "pill" && stageLabel !== null;
   const [availableWidth, setAvailableWidth] = useState<number | null>(null);
   // Measured only while the badge shows, so hiding it does not make it look like it fits.
   const [fullWidth, setFullWidth] = useState<number | null>(null);
   const showStage =
-    !props.fit || availableWidth === null || fullWidth === null || fullWidth <= availableWidth;
+    stageLabel !== null &&
+    (!props.fit || availableWidth === null || fullWidth === null || fullWidth <= availableWidth);
   const title = (
     <View
       onLayout={
@@ -45,7 +46,7 @@ export function CompactBrandTitle(
       aria-level={1}
       accessibilityLabel={
         props.accessibilityLabel ??
-        (mode !== "none" && stageLabel !== "Beta"
+        (mode !== "none" && stageLabel !== null
           ? gt`T3 Code (D3SOX), Threads, ${{ stage: stageLabel }}`
           : gt`T3 Code (D3SOX), Threads`)
       }
@@ -115,7 +116,11 @@ export function CompactBrandTitle(
   return props.fit ? (
     <View
       className="min-w-0 flex-1 flex-row items-center"
-      onLayout={(event) => setAvailableWidth(event.nativeEvent.layout.width)}
+      onLayout={
+        stageLabel !== null
+          ? (event) => setAvailableWidth(event.nativeEvent.layout.width)
+          : undefined
+      }
     >
       {title}
     </View>
