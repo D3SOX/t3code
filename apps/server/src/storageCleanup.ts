@@ -2043,7 +2043,7 @@ const make = Effect.gen(function* () {
             removalReason = "work is on the default branch";
           }
           if (!eligible && remote !== null && settings.worktreeOnMerge) {
-            if (checkout.branch === null && !integrated) {
+            if (checkout.branch === null && (yield* branchChanged(worktreePath, undefined))) {
               const reviewed = yield* gitManager
                 .commitPullRequest({
                   cwd: worktreePath,
