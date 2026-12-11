@@ -11,7 +11,6 @@ export {
   reconcilePendingThreadOrder,
   threadDropLifecycle,
   threadOrderAfterMove,
-  type ActiveRowAnchor,
   type OrderRow,
   type PendingThreadOrder,
   type ThreadDragSection,

@@ -92,7 +92,7 @@ export function SidebarDragBoundary(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5 -mb-px", props.persistent ? "h-8" : "pointer-events-none h-0")}
+      className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
     >
       {props.persistent ? (
         <CollapsibleSectionHeader

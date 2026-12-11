@@ -421,7 +421,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
       }}
     >
       {workflow?.isHeld && queuedRuns.length > 0 ? (
-        <View className="gap-2 py-3">
+        <View className="gap-2 px-5 py-3">
           <Text className="text-sm text-foreground-muted">
             {editing ? gt`Queue paused while editing` : gt`Queue paused`}
           </Text>
@@ -452,8 +452,11 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           />
         </View>
       ) : null}
+      {editBlockedReason !== null && queuedRuns.length > 0 ? (
+        <Text className="px-5 py-3 text-sm text-foreground-muted">{editBlockedReason}</Text>
+      ) : null}
       {queuedRuns.length === 0 ? (
-        <Text className="pt-6 text-center text-sm text-foreground-muted">
+        <Text className="px-5 pt-6 text-center text-sm text-foreground-muted">
           <T>No messages waiting in this queue.</T>
         </Text>
       ) : null}
@@ -472,7 +475,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
             !workspaceMissing &&
             (workflow?.canPromoteToSteer ?? false) &&
             !queuedRuns[index]!.stopBlocksPromotion &&
-            (run.freshContext !== true || workflow?.promoteSkipsCompaction === true),
+            (!queuedRuns[index]!.startsOwnTurn || workflow?.promoteSkipsCompaction === true),
           canSendNow: !workspaceMissing && workflow?.canSendNow === true,
           canReorder: workflow?.canReorder ?? false,
           index,
@@ -811,6 +814,7 @@ function QueueRowSwipeable(props: {
         backgroundColor: props.background,
       }}
       onSwipeableOpen={(direction) => {
+        // oxlint-disable-next-line typescript/no-unsafe-enum-comparison -- SwipeDirection.RIGHT is the string "right" at runtime, and comparing the literal avoids a runtime import of the enum from the library's internal props module
         if (direction !== "right") return;
         swipeableRef.current?.close();
         props.onRemove();
