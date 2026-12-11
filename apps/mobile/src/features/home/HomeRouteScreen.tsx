@@ -1,3 +1,4 @@
+import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { uuidv4 } from "../../lib/uuid";
 import { use } from "react";
 import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
@@ -167,6 +168,7 @@ export function HomeRouteScreen() {
       ).map((scope) => ({
         key: scope.key,
         label: scope.title,
+        project: scope.representative,
       })),
     [projectScopes, threads],
   );
@@ -207,6 +209,14 @@ export function HomeRouteScreen() {
         }}
         filter={{
           customized: selectedEnvironmentId !== null || selectedProjectKey !== null,
+          renderActionIcon: (action, size) => {
+            const project = projectFilterOptions.find(
+              (item) => action.id === `project:${item.key}`,
+            )?.project;
+            return project ? (
+              <ProjectFavicon {...project} projectTitle={project.title} size={size} />
+            ) : null;
+          },
           items: buildHomeListFilterMenuItems(
             {
               environments,

@@ -59,6 +59,7 @@ import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
+import { useUiStateStore } from "~/uiStateStore";
 
 const ADD_PROJECT_VALUE = "add-project";
 
@@ -163,6 +164,8 @@ export function DraftHeroHeadline({
       return;
     }
     pendingScratchRef.current = null;
+    const projectRef = scopeProjectRef(project.environmentId, project.id);
+    useUiStateStore.getState().setLastNewThreadProjectRef(projectRef);
     if (!moveDraftToProject(draftId, project)) {
       const projectRef = scopeProjectRef(project.environmentId, project.id);
       const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
