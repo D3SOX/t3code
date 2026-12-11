@@ -416,7 +416,6 @@
   "apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx",
   "apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx",
   "apps/web/src/components/chat/DraftHeroHeadline.browser.test.tsx",
-  "apps/web/src/components/chat/DraftHeroHeadline.projectSelection.browser.test.tsx",
   "apps/web/src/components/chat/MarkdownThreadLink.browser.test.tsx",
   "apps/web/src/components/chat/McpAppFrame.browser.test.tsx",
   "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",

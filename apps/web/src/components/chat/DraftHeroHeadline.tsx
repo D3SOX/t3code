@@ -125,7 +125,6 @@ export function DraftHeroHeadline({
             (projectRef) => scopedProjectKey(projectRef) === scopedProjectKey(activeProjectRef),
           ),
         ) ?? null);
-  const activeProjectKey = activeProjectGroup?.projectKey ?? "";
   const hasResolvedProject = activeProjectTitle !== null;
   const canChooseProject = pickableGroups.some((group) =>
     group.memberProjects.some(isPickableProjectMember),
@@ -192,7 +191,7 @@ export function DraftHeroHeadline({
     <DraftHeroProjectPicker
       pickableGroups={pickableGroups}
       activeProjectRef={activeProjectRef}
-      activeProjectKey={activeProjectKey}
+      activeProjectGroup={activeProjectGroup}
       resolvedProjectTitle={resolvedProjectTitle}
       isScratchDraft={isScratchDraft}
       showProjectEnvironments={showProjectEnvironments}
@@ -287,7 +286,7 @@ export function DraftHeroHeadline({
 function DraftHeroProjectPicker({
   pickableGroups,
   activeProjectRef,
-  activeProjectKey,
+  activeProjectGroup,
   resolvedProjectTitle,
   isScratchDraft,
   showProjectEnvironments,
@@ -300,7 +299,7 @@ function DraftHeroProjectPicker({
 }: {
   readonly pickableGroups: readonly SidebarProjectSnapshot[];
   readonly activeProjectRef: ScopedProjectRef | null;
-  readonly activeProjectKey: string;
+  readonly activeProjectGroup: SidebarProjectSnapshot | null;
   readonly resolvedProjectTitle: string | null;
   readonly isScratchDraft: boolean;
   readonly showProjectEnvironments: boolean;
@@ -312,6 +311,7 @@ function DraftHeroProjectPicker({
   readonly onOpenAddProject: () => void;
 }) {
   const gt = useGT();
+  const activeProjectKey = activeProjectGroup?.projectKey ?? "";
   const triggerLabel = isScratchDraft
     ? gt`No project`
     : (resolvedProjectTitle ?? gt`Choose a project`);
@@ -434,6 +434,11 @@ function DraftHeroProjectPicker({
             />
           }
         >
+          {activeProjectGroup && !isScratchDraft ? (
+            <span aria-hidden="true" className="inline-flex shrink-0">
+              <ProjectFavicon project={activeProjectGroup} className="size-[0.8em] shrink-0" />
+            </span>
+          ) : null}
           <DraftProjectName value={triggerLabel} singleLine />
         </TooltipTrigger>
         {resolvedProjectTitle && !isScratchDraft ? (

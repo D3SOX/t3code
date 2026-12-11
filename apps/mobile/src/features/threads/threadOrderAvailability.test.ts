@@ -154,16 +154,16 @@ describe("computeThreadMoveAvailability matches the reference planner", () => {
 
 describe("inbox moves", () => {
   it("places a moved thread where it was dropped in the Working section's inbox order", () => {
-    // Return times, years after creation, order the inbox; creation times would misplace the move.
+    // Return times order the inbox; creation times would misplace the move.
     const rows = ["a", "b", "c"].map((id, index) => ({
       ...makeRow(id, "env", null, false),
       createdAt: `2026-01-0${3 - index}T00:00:00.000Z`,
       unsettledAt: null,
     }));
     const returns = new Map([
-      ["a", 3_000_000_000_000],
-      ["b", 2_000_000_000_000],
-      ["c", 1_000_000_000_000],
+      ["a", Date.parse("2026-01-06T00:00:00.000Z")],
+      ["b", Date.parse("2026-01-05T00:00:00.000Z")],
+      ["c", Date.parse("2026-01-04T00:00:00.000Z")],
     ]);
     const returnedAt = (row: Pick<OrderRow, "id">) => returns.get(row.id);
     const ordered = sortInboxThreadsByReturn(rows, returnedAt);
@@ -179,12 +179,13 @@ describe("inbox moves", () => {
     const keys = new Map(assignments?.map(({ id, orderKey }) => [id, orderKey]));
     const moved = rows.map((row) => ({
       ...row,
+      activeOrderAt: keys.has(`env:${row.id}`) ? "2026-01-07T00:00:00.000Z" : null,
       activeOrderKey: keys.get(`env:${row.id}`) ?? row.activeOrderKey,
     }));
-    expect(sortInboxThreadsByReturn(moved, returnedAt).map((row) => row.id)).toEqual([
-      "a",
-      "c",
-      "b",
-    ]);
+    expect(
+      sortInboxThreadsByReturn(moved, (row) =>
+        row.activeOrderAt ? undefined : returnedAt(row),
+      ).map((row) => row.id),
+    ).toEqual(["a", "c", "b"]);
   });
 });

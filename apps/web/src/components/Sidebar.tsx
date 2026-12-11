@@ -2276,13 +2276,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       (SIDEBAR_DRAG_LABEL_HEIGHT *
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize)) /
       16;
-    // dnd-kit compensates for the headers above the lifted row once, on pickup.
+    const newLabelCount =
+      Number(pinnedThreads.length === 0) +
+      Number(activeSection !== "pinned" && pinnedThreads.length + activeThreads.length === 0);
+    // dnd-kit compensates for the labels that appear above the lifted row on pickup.
     dragScrollRef.current =
-      viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
+      viewport &&
+      projectFolders === null &&
+      activeSection !== "working" &&
+      activeSection !== "watching" &&
+      !draggedGroup &&
+      newLabelCount > 0
         ? {
             viewport,
             top: viewport.scrollTop,
-            labelHeight: labelHeight * (activeSection === "pinned" ? 1 : 2),
+            labelHeight: labelHeight * newLabelCount,
             outside: false,
           }
         : null;
@@ -2294,11 +2302,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     );
     if (list && header) {
       const listRect = list.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
       const scale = list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
       dragLabelOffsetRef.current =
-        header.getBoundingClientRect().top -
+        headerRect.top -
         listRect.top +
-        (draggedGroup ? 0 : labelHeight * scale);
+        (draggedGroup ? 0 : headerRect.height || labelHeight * scale);
     } else {
       dragLabelOffsetRef.current = 0;
     }

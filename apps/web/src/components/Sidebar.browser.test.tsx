@@ -826,6 +826,72 @@ describe("sidebar settled pagination", () => {
   });
 });
 
+it("collapses and expands Pinned and Active with pointer clicks", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  const settings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(settings));
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: false });
+  for (const key of ["t3code:sidebar:pinned-expanded", "t3code:sidebar:active-expanded"]) {
+    const value = localStorage.getItem(key);
+    stack.defer(() =>
+      value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value),
+    );
+    localStorage.removeItem(key);
+  }
+  const activeProject = project("app");
+  const pinned = {
+    ...threadShell(activeProject.id, 1),
+    pinnedAt: "2026-01-01T00:00:00.000Z",
+    title: "Pinned example",
+  };
+  const active = { ...threadShell(activeProject.id, 2), title: "Active example" };
+  vi.mocked(useProjects).mockReturnValue([activeProject]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([pinned, active]);
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: null,
+    defaultProjectRef: scopeProjectRef(activeProject.environmentId, activeProject.id),
+    preferredProjectRef: null,
+    defaultProjectFallbackReady: true,
+    handleNewThread: vi.fn().mockResolvedValue(null),
+    routeDraftId: null,
+    routeThreadRef: null,
+  });
+  stack.defer(() => {
+    vi.mocked(useProjects).mockReset();
+    vi.mocked(useQuietThreadShells).mockReset();
+    vi.mocked(useThreadRouteTarget).mockReset();
+    vi.mocked(useHandleNewThread).mockReset();
+  });
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  for (const [marker, title] of [
+    ["pinned-header", pinned.title],
+    ["pinned-divider", active.title],
+  ] as const) {
+    const header = screen.getByTestId(`sidebar-${marker}`).getByRole("button");
+    const row = screen.getByText(title).first();
+    await expect.element(header).toHaveAttribute("aria-expanded", "true");
+    const { x, y, width, height } = header.element().getBoundingClientRect();
+    expect(
+      header.element().contains(document.elementFromPoint(x + width / 2, y + height / 2)),
+    ).toBe(true);
+    await userEvent.click(header);
+    await expect.element(header).toHaveAttribute("aria-expanded", "false");
+    await expect.element(row).not.toBeInTheDocument();
+    await userEvent.click(header);
+    await expect.element(row).toBeInTheDocument();
+  }
+});
+
 describe("Watching PRs shelf", () => {
   it("collapses watched threads while retaining the selected thread and removes the empty shelf", async () => {
     using stack = new DisposableStack();
