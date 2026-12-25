@@ -4,7 +4,6 @@
   "supportUrl": "https://it.example/t3",
   "settings": {
     "addProjectBaseDirectory": { "value": "", "locked": true },
-    "agentFeedback": { "value": { "mode": "off" }, "locked": true },
     "autoGenerateBranchNames": { "value": true, "locked": true },
     "autoGenerateThreadTitles": { "value": true, "locked": true },
     "autoResumeLimitedThreads": { "value": false, "locked": true },

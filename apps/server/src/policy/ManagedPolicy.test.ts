@@ -135,14 +135,10 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
           limits: { webhookTasks: false, telemetry: true, previewTunnel: false },
         }),
       );
-      assert.deepEqual(policy.summary?.limits, {
-        webhookTasks: false,
-        telemetry: true,
-        previewTunnel: false,
-      });
+      // Upstream's telemetry limit still loads, and clients have nothing left to switch off.
+      assert.deepEqual(policy.summary?.limits, { webhookTasks: false, previewTunnel: false });
       assert.equal(ManagedPolicy.deniedBy(policy, "webhookTasks"), "Example Corp");
       assert.equal(ManagedPolicy.deniedBy(policy, "previewTunnel"), "Example Corp");
-      assert.isUndefined(ManagedPolicy.deniedBy(policy, "telemetry"));
     }),
   );
 
