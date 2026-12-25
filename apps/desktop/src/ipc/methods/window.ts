@@ -17,7 +17,6 @@ import { DatabaseMigrationProgress } from "@t3tools/contracts/server";
 import { PROJECT_FAVICON_EXTENSIONS } from "@t3tools/shared/projectFavicon";
 import { resolveEditorCommand } from "@t3tools/shared/editor";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { isRelayTracingEnabled } from "@t3tools/shared/otelEnvironment";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";
@@ -33,14 +32,13 @@ import * as DesktopLocalEnvironmentAuth from "../../backend/DesktopLocalEnvironm
 import * as DesktopClockFormat from "../../app/DesktopClockFormat.ts";
 import * as DesktopCustomFrontend from "../../app/DesktopCustomFrontend.ts";
 import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
-import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as DesktopPrimaryPaste from "../../app/DesktopPrimaryPaste.ts";
 import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
-import * as DesktopShellEnvironment from "../../shell/DesktopShellEnvironment.ts";
 import * as DesktopWslBackend from "../../wsl/DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
 import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronAudio from "../../electron/ElectronAudio.ts";
+import * as ElectronClipboard from "../../electron/ElectronClipboard.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
 import * as ElectronMenu from "../../electron/ElectronMenu.ts";
 import * as ElectronShell from "../../electron/ElectronShell.ts";
@@ -128,35 +126,6 @@ export const getAppBranding = DesktopIpc.makeSyncIpcMethod({
     return environment.branding;
   }),
 });
-
-/**
- * Relay traces leave the machine, so a policy with `telemetry: false`, or one that cannot be read,
- * stops them. Read once here: a sync IPC handler cannot wait on the filesystem. Until the login
- * shell's environment (which may opt in) is known, answer null so the renderer asks again.
- */
-export const installRelayTelemetryEnabled = Effect.fn("desktop.ipc.window.installRelayTelemetry")(
-  function* () {
-    const ipc = yield* DesktopIpc.DesktopIpc;
-    const env = yield* HostProcess.Environment;
-    const policyAllows = yield* (yield* DesktopManagedPolicy.DesktopManagedPolicy).read.pipe(
-      Effect.map((found) => found?.document.limits?.telemetry !== false),
-      Effect.orElseSucceed(() => false),
-    );
-    const shellEnvironment = yield* DesktopShellEnvironment.DesktopShellEnvironment;
-    yield* ipc.handleSync(
-      DesktopIpc.makeSyncIpcMethod({
-        channel: IpcChannels.GET_RELAY_TELEMETRY_ENABLED_CHANNEL,
-        result: Schema.NullOr(Schema.Boolean),
-        handler: () =>
-          shellEnvironment.discoveryFinished.pipe(
-            Effect.map((known) =>
-              !policyAllows ? false : known ? isRelayTracingEnabled(env) : null,
-            ),
-          ),
-      }),
-    );
-  },
-);
 
 export const getSystemLocale = DesktopIpc.makeSyncIpcMethod({
   channel: IpcChannels.GET_SYSTEM_LOCALE_CHANNEL,
@@ -557,13 +526,7 @@ export const writeClipboardPng = DesktopIpc.makeIpcMethod({
   payload: Schema.Uint8Array,
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.window.writeClipboardPng")(function* (png) {
-    yield* Effect.promise(() =>
-      Electron.clipboard.write([
-        new Electron.ClipboardItem({
-          "image/png": new Blob([Uint8Array.from(png)], { type: "image/png" }),
-        }),
-      ]),
-    );
+    yield* ElectronClipboard.writeClipboardPng(png);
   }),
 });
 
@@ -656,6 +619,18 @@ export const revealWindow = DesktopIpc.makeIpcMethod({
       return;
     }
     yield* electronWindow.reveal(window.value);
+  }),
+});
+
+export const flushLocalStorage = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.FLUSH_LOCAL_STORAGE_CHANNEL,
+  payload: Schema.Undefined,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.flushLocalStorage")(function* (_input, event) {
+    if (event === undefined) return;
+    yield* Effect.sync(() =>
+      Electron.webContents.fromId(event.sender.id)?.session.flushStorageData(),
+    );
   }),
 });
 

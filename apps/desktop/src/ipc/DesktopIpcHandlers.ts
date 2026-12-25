@@ -49,7 +49,6 @@ import {
   getDatabaseMigrationProgress,
   getLocalEnvironmentBootstraps,
   getLocalEnvironmentBearerToken,
-  installRelayTelemetryEnabled,
   getSystemLocale,
   getPreferredSystemLanguages,
   getPrimaryPasteEnabled,
@@ -64,6 +63,7 @@ import {
   checkSystemPermission,
   pasteAsText,
   probeRemoteEditors,
+  flushLocalStorage,
   revealWindow,
   allowThreadPopout,
   revealThreadPopout,
@@ -120,7 +120,6 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(restoreBundledFrontend);
   yield* ipc.handle(chooseCustomFrontend);
   yield* ipc.handle(getDatabaseMigrationProgress);
-  yield* installRelayTelemetryEnabled();
   yield* ipc.handleSync(getSystemLocale);
   yield* ipc.handleSync(getPreferredSystemLanguages);
   yield* ipc.handleSync(getPrimaryPasteEnabled);
@@ -191,6 +190,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(appleSpeechPrepare);
   yield* ipc.handle(appleSpeechTranscribe);
   yield* ipc.handle(pasteAsText);
+  yield* ipc.handle(flushLocalStorage);
   yield* ipc.handle(revealWindow);
   yield* ipc.handle(allowThreadPopout);
   yield* ipc.handle(revealThreadPopout);

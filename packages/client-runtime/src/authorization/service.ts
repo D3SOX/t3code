@@ -5,7 +5,6 @@ import { type ClientConnectionMethod, EnvironmentId } from "@t3tools/contracts/b
 import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import { RelayEnvironmentConnectScope } from "@t3tools/contracts/relay";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
 import {
   exchangeRemoteDpopAccessToken,
   type RemoteEnvironmentAuthError,
@@ -282,19 +281,15 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
       const descriptor = yield* verifyDirectEndpoint(input);
       const socket =
         options.directWebSocketHeaders === true
-          ? yield* resolveDirectBearerWebSocketConnection({
+          ? resolveDirectBearerWebSocketConnection({
               wsBaseUrl: input.wsBaseUrl,
               bearerToken: input.bearerToken,
-              clientMetadata: presentation.metadata,
-              connectionMethod: input.connectionMethod,
             })
           : {
               socketUrl: yield* resolveRemoteWebSocketConnectionUrl({
                 wsBaseUrl: input.wsBaseUrl,
                 httpBaseUrl: input.httpBaseUrl,
                 bearerToken: input.bearerToken,
-                clientMetadata: presentation.metadata,
-                connectionMethod: input.connectionMethod,
               }).pipe(
                 Effect.mapError(mapRemoteEnvironmentError),
                 Effect.provideService(HttpClient.HttpClient, httpClient),
@@ -335,8 +330,6 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
                 }),
             ),
           ),
-        clientMetadata: presentation.metadata,
-        connectionMethod: directEndpoint === undefined ? "relay" : "direct",
         ...(timeoutMs === undefined ? {} : { timeoutMs }),
       });
     },
@@ -707,8 +700,6 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
                   proofError(msg("Could not create the websocket authorization proof.")),
                 ),
               ),
-          clientMetadata: presentation.metadata,
-          connectionMethod: "direct",
         }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient), Effect.result);
       let credential = yield* directDpopToken(connection);
       let socket = yield* openSocket(credential);
@@ -871,12 +862,10 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
         return directHttpAuthorization(connection, credential);
       },
     ),
-    // The relay tracer must wrap span creation, not just the token request.
     authorizeDpopHttp: Effect.fnUntraced(function* (input) {
       return yield* getDpopToken(input).pipe(
         Effect.map(({ token }) => httpAuthorization(token, input.directHttpBaseUrl)),
         Effect.withSpan("environment.authorization.http"),
-        withRelayClientTracing,
       );
     }),
     // Untraced: a span here would stay open for the socket's lifetime. Each renewal has its own.
@@ -899,7 +888,6 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
             : directDpopToken(direct).pipe(Effect.map((credential) => credential.expiresAtEpochMs))
         ).pipe(
           Effect.withSpan("environment.authorization.renewSocket"),
-          withRelayClientTracing,
           // A relay blip retries until expiry; a blocked credential ends the loop.
           Effect.catchTags({ ConnectionTransientError: () => Effect.succeed(expiresAtEpochMs) }),
         );

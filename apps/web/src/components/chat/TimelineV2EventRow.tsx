@@ -1,9 +1,8 @@
 import { useGT } from "gt-react";
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
-import { WorkLogBlock } from "./WorkLog";
+import { ChevronDownIcon, ChevronUpIcon, MessageSquareIcon } from "lucide-react";
+import { WorkLogBlock, WorkLogRow } from "./WorkLog";
 import { use } from "react";
 import { V2LifecycleRow } from "./V2LifecycleRow";
-import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { HandoffRequestCard } from "./HandoffRequestCard";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
@@ -60,10 +59,10 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   }
   if (item.type === "feedback_request") {
     return (
-      <FeedbackRequestCard
-        environmentId={ctx.activeThreadEnvironmentId}
-        item={item}
-        visibility={visibility}
+      <WorkLogRow
+        data-v2-item-type={item.type}
+        icon={<MessageSquareIcon className="size-3.5 text-icon-muted" aria-hidden />}
+        label={gt`Feedback for the T3 team`}
       />
     );
   }

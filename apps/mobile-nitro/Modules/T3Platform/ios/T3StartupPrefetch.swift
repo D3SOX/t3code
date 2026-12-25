@@ -331,10 +331,6 @@ public final class T3StartupPrefetch: @unchecked Sendable {
       components.path = "/ws"
     }
     components.queryItems = [
-      URLQueryItem(name: "clientSurface", value: "mobile"),
-      URLQueryItem(name: "clientDeviceType", value: "phone"),
-      URLQueryItem(name: "clientOs", value: "iOS"),
-      URLQueryItem(name: "connectionMethod", value: "direct"),
       URLQueryItem(name: "orchestrationProtocol", value: "2"),
       URLQueryItem(name: "frameParts", value: "1"),
       URLQueryItem(name: "ackWindow", value: "4"),
@@ -355,7 +351,8 @@ public final class T3StartupPrefetch: @unchecked Sendable {
       (components.queryItems ?? []).map { ($0.name, $0.value ?? "") },
       uniquingKeysWith: { _, latest in latest }
     )
-    guard items["connectionMethod"] == "direct",
+    // Only a direct connection authorizes with a header; the others carry a ticket in the URL.
+    guard items["wsTicket"] == nil,
       items["orchestrationProtocol"] == "2"
     else { return nil }
     let frameParts = items["frameParts"] ?? ""
