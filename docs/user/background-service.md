@@ -22,6 +22,12 @@ Use the desktop app's installed `t3` command or install the standalone CLI ([Com
 - When installed through the desktop app's CLI, the service uses that app's bundled server and follows the installed app through its CLI launcher, including when an AppImage moves or is replaced. Update the app through its updater or package manager, then run `t3 service restart`; `t3 update` directs desktop CLI users to update the app instead.
 - The service uses the same T3 home, including saved settings and authorization, but does not copy the desktop's network access settings or port. Configure a fixed port or bind address separately. On Linux, existing systemd drop-ins for `T3CODE_PORT`, `T3CODE_HOST`, or `ExecStart` remain in place during installation and repair.
 
+## Use the desktop app on the same computer
+
+Only one server can use a T3 home at a time. If the service is already running when you open the desktop app, choose **Turn off and open**. This turns off **Settings → Environments → Local environment** and leaves the service running.
+
+If your projects don't appear, sign in to T3 Connect, or run `t3 pair` and add the link in **Settings → Environments**. To go back to the app's own server, run `t3 service uninstall`, then turn **Local environment** back on.
+
 ## Local network access
 
 With T3 Connect on, your signed-in desktop and mobile apps connect directly over your LAN or Tailscale when they can reach the host there, and through T3 Connect otherwise. There is nothing to turn on. A Linux virtual machine opens only Tailscale by itself, because its other network can belong to a hosting provider. If it is on your own LAN, run `t3 up --lan`. Direct connections use plain HTTP, so on a network you don't trust, add `T3CODE_HOST=127.0.0.1` to `service.env` to keep every connection inside T3 Connect. Hosted `app.t3.codes` always uses T3 Connect.
