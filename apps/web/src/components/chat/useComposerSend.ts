@@ -1440,7 +1440,10 @@ export function useComposerSend(input: ComposerSendInput) {
     let claimedFreshArm: symbol | undefined;
     let wasFollowUpDraft = false;
     // A reload before the message leaves this client must still find its prompt in the saved draft.
-    const messageSent = Promise.withResolvers<void>();
+    let markMessageSent!: () => void;
+    const messageSent = new Promise<void>((resolve) => {
+      markMessageSent = resolve;
+    });
     const acceptDraft = () => {
       claimedFreshArm =
         freshArm === undefined ? undefined : claimFreshSessionArm(routeThreadKey, freshArm);
@@ -1507,7 +1510,7 @@ export function useComposerSend(input: ComposerSendInput) {
       }
       wasFollowUpDraft = isFollowUpDraft(composerDraftTarget);
       clearComposerDraftContent(composerDraftTarget, {
-        keepSavedUntil: messageSent.promise,
+        keepSavedUntil: messageSent,
       });
       writeToEditor("");
     };
@@ -1918,7 +1921,7 @@ export function useComposerSend(input: ComposerSendInput) {
                 : {}),
               createdAt: messageCreatedAt,
               waitForSession: true,
-              onSent: messageSent.resolve,
+              onSent: markMessageSent,
             },
           });
           const startPromise = finishProjectCheck ? launch.finally(finishProjectCheck) : launch;
@@ -2216,7 +2219,7 @@ export function useComposerSend(input: ComposerSendInput) {
         setDockedDraftHeroThreadKey((current) => (current === activeThreadKey ? null : current));
       })
       .finally(() => {
-        messageSent.resolve();
+        markMessageSent();
         if (claimedFreshArm !== undefined) restoreFreshSessionArm(routeThreadKey, claimedFreshArm);
         setSetupQueueSendThreadKey((current) => (current === activeThreadKey ? null : current));
       });
