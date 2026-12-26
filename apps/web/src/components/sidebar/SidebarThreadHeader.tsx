@@ -39,7 +39,6 @@ export interface SidebarThreadHeaderProps {
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
-  onSearchFocus: () => void;
   onSearchKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   isSearching: boolean;
   searchResultKeys: ReadonlyArray<string>;
@@ -59,7 +58,6 @@ export function SidebarThreadHeader({
   searchInputRef,
   searchQuery,
   onSearchQueryChange,
-  onSearchFocus,
   onSearchKeyDown,
   isSearching,
   searchResultKeys,
@@ -79,9 +77,7 @@ export function SidebarThreadHeader({
           inputRef={searchInputRef}
           query={searchQuery}
           onQueryChange={onSearchQueryChange}
-          onFocus={onSearchFocus}
           onKeyDown={onSearchKeyDown}
-          isSearching={isSearching}
           resultKeys={searchResultKeys}
           highlight={searchHighlight}
         />
@@ -144,15 +140,13 @@ function SidebarSearchInput({
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
   onQueryChange: (value: string) => void;
-  onFocus: () => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
-  isSearching: boolean;
   resultKeys: ReadonlyArray<string>;
   highlight: SearchHighlight;
 }) {
   const gt = useGT();
   const activeIndex = useStore(props.highlight, ({ key }) =>
-    activeSearchResultIndex(props.resultKeys, key, !props.isSearching),
+    activeSearchResultIndex(props.resultKeys, key),
   );
   const resultsVisible = props.resultKeys.length > 0;
   return (
@@ -163,7 +157,6 @@ function SidebarSearchInput({
       dir={textDirection(props.query) ?? "auto"}
       value={props.query}
       onChange={(event) => props.onQueryChange(event.currentTarget.value)}
-      onFocus={props.onFocus}
       onKeyDown={props.onKeyDown}
       placeholder={gt({ context: "search field placeholder" })`Search`}
       aria-label={gt`Search threads`}
@@ -171,9 +164,7 @@ function SidebarSearchInput({
       aria-autocomplete="list"
       aria-expanded={resultsVisible}
       aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
-      aria-activedescendant={
-        resultsVisible && activeIndex >= 0 ? searchResultElementId(activeIndex) : undefined
-      }
+      aria-activedescendant={resultsVisible ? searchResultElementId(activeIndex) : undefined}
       className="min-w-0 flex-1"
     />
   );

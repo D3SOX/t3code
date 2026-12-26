@@ -74,6 +74,7 @@ This is my fork of [T3 Code](https://github.com/pingdotgg/t3code). It stays in s
 
 - Telemetry is removed, not just turned off: no usage events, error or crash reports, connection traces or agent feedback reports, on any client. [Exporting to your own OpenTelemetry receiver](./docs/user/telemetry.md) still works.
 - T3 Connect is left out of the nightly builds, so they never contact T3's relay or sign-in service. Connect over your local network or [Tailscale](./docs/user/remote-access.md#tailscale-https) instead.
+- Thread search doesn't save or suggest your recent searches, on any client.
 - The app doesn't ask you to star its GitHub repository.
 
 ## Android nightly

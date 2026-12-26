@@ -62,7 +62,6 @@ describe("decodePreferences", () => {
       projectGroupingMode: "repository_path",
       sidebarThreadGroupTint: true,
       threadListFilters: { environmentId: null, projectKey: "repo:github.com/t3/code" },
-      threadSearchHistory: ["flaky deploy", "sidebar"],
       pullRequestListFilters: {
         environmentId: null,
         controls: { "": { state: "all", involvement: "authored", filters: {}, sort: "oldest" } },

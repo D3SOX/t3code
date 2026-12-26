@@ -254,6 +254,8 @@ export function persistState(state: UiState): boolean {
       for (const legacyKey of LEGACY_PERSISTED_STATE_KEYS) {
         window.localStorage.removeItem(legacyKey);
       }
+      // Recent searches saved before the fork removed them.
+      window.localStorage.removeItem("t3code:thread-search-history:v1");
     } catch {}
   }
   return true;
