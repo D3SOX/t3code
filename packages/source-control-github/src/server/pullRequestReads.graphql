@@ -450,6 +450,11 @@ query PullRequestCheckContexts(
     pullRequest(number: $number) {
       state
       headRefOid
+      headRefName
+      headRepositoryOwner {
+        login
+      }
+      isCrossRepository
       # Required checks that have not reported are missing from the rollup.
       baseRef @include(if: $workflowRuns) {
         branchProtectionRule {

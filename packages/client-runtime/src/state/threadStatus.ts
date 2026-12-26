@@ -35,23 +35,25 @@ export type ThreadListStatusInput = Pick<
 
 export type ThreadUnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRun"> & {
   readonly lastVisitedAt?: string | null | undefined;
-  readonly source?: Pick<EnvironmentThreadShell["source"], "latestRunQuiet"> | undefined;
+  readonly source?:
+    | Pick<EnvironmentThreadShell["source"], "latestRunQuiet" | "lastResultAt">
+    | undefined;
 };
 
 export type ThreadListRowStatusInput = ThreadListStatusInput & ThreadUnseenCompletionInput;
 
 export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolean {
-  const completedAt = thread.latestRun?.completedAt;
-  if (!completedAt) return false;
+  const quiet = thread.source?.latestRunQuiet === true;
   // A silent completion, such as a PR-watch update, never marks the thread Done.
-  if (thread.latestRun?.completionSilent) return false;
+  if (!quiet && thread.latestRun?.completionSilent) return false;
+  // A scheduled check that said nothing has no result to mark Done, but the one before it may.
+  const completedAtMs = quiet
+    ? (thread.source?.lastResultAt?.epochMilliseconds ?? NaN)
+    : Date.parse(thread.latestRun?.completedAt ?? "");
+  if (Number.isNaN(completedAtMs)) return false;
   if (thread.latestRun?.status === "interrupted" || thread.latestRun?.status === "cancelled") {
     return false;
   }
-  // A scheduled check that said nothing has no result to mark Done.
-  if (thread.source?.latestRunQuiet === true) return false;
-  const completedAtMs = Date.parse(completedAt);
-  if (Number.isNaN(completedAtMs)) return false;
   if (!thread.lastVisitedAt) return false;
   const lastVisitedAtMs = Date.parse(thread.lastVisitedAt);
   if (Number.isNaN(lastVisitedAtMs)) return true;

@@ -604,6 +604,9 @@ describe("pull request detail decoding", () => {
                   pullRequest: {
                     state: "OPEN",
                     headRefOid: "head",
+                    headRefName: "feature",
+                    headRepositoryOwner: null,
+                    isCrossRepository: false,
                     commits: {
                       nodes: [
                         {
