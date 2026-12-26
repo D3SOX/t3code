@@ -40,7 +40,8 @@ export type ComposerSlashCommand =
   | "side"
   | "btw"
   | "clear"
-  | "fork";
+  | "fork"
+  | "wrapped";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
 
 export function shouldHandleComposerMenuKey(

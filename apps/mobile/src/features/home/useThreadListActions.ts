@@ -1,4 +1,5 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -983,7 +984,7 @@ export function useThreadListActions(): {
             },
           });
           if (result._tag === "Failure") {
-            Dialog.alert(m(msg("Could not pin thread")), String(Cause.squash(result.cause)));
+            Dialog.alert(m(msg("Could not pin thread")), atomCommandFailureMessage(result, m));
             return false;
           }
         } else {

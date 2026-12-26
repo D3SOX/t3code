@@ -259,6 +259,7 @@ vi.mock("./use-composer-drafts", async () => {
     setFreshSessionPending: state.setFreshPending,
     clearComposerDraftContent: state.clearDraft,
     clearComposerDraft: state.clearDraft,
+    flushComposerDrafts: async () => {},
     setComposerDraftText: (key: string, text: string) => {
       (key.includes("~queued-edit~") ? state.editDraft : state.draft).text = text;
     },

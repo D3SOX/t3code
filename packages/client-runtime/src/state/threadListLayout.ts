@@ -4,6 +4,7 @@ import {
   groupRowsEqual,
   type ThreadGroupRow,
   adjacentGroupMembers,
+  placePinnedGroups,
   threadGroupIcons,
   threadGroupCollapsed,
   threadGroups,
@@ -451,26 +452,32 @@ export function getThreadListOrderedSection(input: {
   const visible = filterVisibleThreadListThreads(input.threads, {
     delegatedUnderParent: input.delegatedUnderParent,
   });
-  const threads = visible.filter((thread) => {
+  const pinned: EnvironmentThreadShell[] = [];
+  const active: EnvironmentThreadShell[] = [];
+  for (const thread of visible) {
     const snoozed = effectiveSnoozed(thread, { now: input.now });
     const queued = queuedThreadKeys?.has(`${thread.environmentId}:${thread.id}`) === true;
     const settled = thread.settledOverride === "settled" && !queued;
-    const pinned = thread.pinnedAt != null;
+    const isPinned = thread.pinnedAt != null;
     const section = resolveThreadListSection({
       snoozed,
       settled,
-      pinned,
+      pinned: isPinned,
       working:
         !snoozed &&
         !settled &&
-        !pinned &&
+        !isPinned &&
         !thread.group &&
         input.workingShelfEnabled === true &&
         (input.isWorking ?? isThreadWorking)(thread),
     });
-    if (section === "active" && !queued && isThreadWatchingPullRequest(thread)) return false;
-    return section === input.section;
-  });
+    if (section === "pinned") pinned.push(thread);
+    else if (section === "active" && (queued || !isThreadWatchingPullRequest(thread)))
+      active.push(thread);
+  }
+  // Unpinned members of a pinned group list under Pinned and hold no place of their own.
+  placePinnedGroups([...pinned], active);
+  const threads = input.section === "pinned" ? pinned : active;
   sortSectionsReusingLast ??= createMemoizedSectionThreadSorters<EnvironmentThreadShell>();
   const ordered =
     input.section === "pinned"
