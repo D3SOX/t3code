@@ -115,7 +115,6 @@
     "./host-pressure-dismissals": "./src/hostPressureDismissals.ts",
     "./host-storage": "./src/hostStorage.ts",
     "./app-store": "./src/appStore.ts",
-    "./github-star-prompt": "./src/githubStarPrompt.ts",
     "./environment": "./src/environment/index.ts",
     "./markdown-images": "./src/markdownImages.ts",
     "./cited-media": "./src/citedMedia.ts",
