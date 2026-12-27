@@ -7533,6 +7533,7 @@
   "6fbeab981cf6e545": "Could not change notification settings.",
   "e7f4dfc20535a6de": "Notification delivery",
   "c955aa214fde6d11": "Local notifications use the app's connection. UnifiedPush uses an installed distributor. FCM requires a build with Firebase configured.",
+  "49c09b446b94b706": "로컬 알림은 앱의 연결을 사용합니다. UnifiedPush는 설치된 배포 앱을 사용합니다.",
   "d844ad622573552e": "Local",
   "3cfb8bf4deb0d26b": "Delivery",
   "08f1a328fd7e8f8a": "Install a UnifiedPush distributor",
