@@ -9,7 +9,7 @@ const harness = vi.hoisted(() => ({ loadSnapshot: vi.fn<() => EnvironmentThread 
 
 vi.mock("../../state/threads", () => ({
   environmentThreadDetails: {
-    threadAtom: () => Atom.make(() => harness.loadSnapshot()),
+    threadOutlineAtom: () => Atom.make(() => harness.loadSnapshot()),
   },
 }));
 

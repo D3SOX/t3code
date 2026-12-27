@@ -29,6 +29,7 @@ describe("projectThreadAwarenessV2", () => {
         | "latestRunBackgroundWake"
         | "latestRunUserMessageId"
         | "latestRunCompletionSilent"
+        | "latestRunPermissionDenied"
         | "latestRunStopRequested"
         | "status"
         | "pendingBackgroundTasks"
@@ -102,6 +103,19 @@ describe("projectThreadAwarenessV2", () => {
       thread: v2Thread({ status, latestRunCompletionSilent: true }),
     });
     expect(state?.phase ?? null).toBe(phase);
+  });
+
+  it.each([
+    { latestRunCompletionSilent: true },
+    { latestRunUserMessageId: MessageId.make("message:pr-watch:wake-1") },
+  ])("announces a silent run that ended on a blocked action: %o", (silent) => {
+    expect(
+      projectThreadAwarenessV2({
+        environmentId: "env-1" as EnvironmentId,
+        project,
+        thread: v2Thread({ status: "completed", latestRunPermissionDenied: true, ...silent }),
+      })?.phase,
+    ).toBe("completed");
   });
 
   it.each(["user_input", "command"] as const)("keeps PR-watch %s alerts", (kind) => {

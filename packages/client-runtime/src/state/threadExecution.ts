@@ -241,6 +241,7 @@ function summarizeThreadRun(
     ...(isThreadCompletionSilent({
       latestRunUserMessageId: run.userMessageId,
       latestRunCompletionSilent: run.completionSilent,
+      latestRunPermissionDenied: run.permissionDenied,
     })
       ? { completionSilent: true }
       : {}),
