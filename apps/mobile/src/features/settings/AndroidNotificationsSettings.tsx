@@ -17,6 +17,7 @@ import {
   useRemoteConnectionStatus,
 } from "../../state/use-remote-environment-registry";
 import { environmentServerConfigsAtom } from "../../state/server";
+import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import {
   disableAndroidLocalNotifications,
   disableAndroidUnifiedPush,
@@ -114,13 +115,16 @@ export function AndroidNotificationsSettings({
   function chooseTransport() {
     Dialog.alert(
       gt`Notification delivery`,
-      gt`Local notifications use the app's connection. UnifiedPush uses an installed distributor. FCM requires a build with Firebase configured.`,
+      hasCloudPublicConfig()
+        ? gt`Local notifications use the app's connection. UnifiedPush uses an installed distributor. FCM requires a build with Firebase configured.`
+        : gt`Local notifications use the app's connection. UnifiedPush uses an installed distributor.`,
       [
         ...(
           [
             [gt({ context: "notification delivery method" })`Local`, "local"],
             ["UnifiedPush", "unifiedpush"],
-            ["FCM / microG", "fcm"],
+            // FCM is delivered through T3 Connect's relay.
+            ...(hasCloudPublicConfig() ? ([["FCM / microG", "fcm"]] as const) : []),
           ] as const
         ).map(([text, transport]) => ({
           text,

@@ -129,6 +129,7 @@ export interface ProjectThreadAwarenessV2Input {
     | "activityRunStatus"
     | "latestRunUserMessageId"
     | "latestRunCompletionSilent"
+    | "latestRunPermissionDenied"
     | "delegatedFrom"
     | "id"
     | "lineage"
@@ -215,10 +216,17 @@ function isPullRequestWatchRun(
   return thread.latestRunUserMessageId?.startsWith("message:pr-watch:") === true;
 }
 
-/** Background watch updates and empty final responses have no completion to announce. */
+/**
+ * Background watch updates and empty final responses have no completion to announce, unless
+ * the run ended on blocked tool calls and needs the user.
+ */
 export function isThreadCompletionSilent(
-  thread: Pick<OrchestrationV2ThreadShell, "latestRunUserMessageId" | "latestRunCompletionSilent">,
+  thread: Pick<
+    OrchestrationV2ThreadShell,
+    "latestRunUserMessageId" | "latestRunCompletionSilent" | "latestRunPermissionDenied"
+  >,
 ): boolean {
+  if (thread.latestRunPermissionDenied === true) return false;
   return thread.latestRunCompletionSilent === true || isPullRequestWatchRun(thread);
 }
 
