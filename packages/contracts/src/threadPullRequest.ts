@@ -110,6 +110,8 @@ export const ThreadPullRequestWatch = Schema.Struct({
   headSha: Schema.NullOr(TrimmedNonEmptyString),
   /** Failed checks on that commit the agent was told about; a rerun that fails again is news. */
   failedChecks: Schema.Array(TrimmedNonEmptyString),
+  /** Attempt IDs in failedChecks order, when the host identifies individual attempts. */
+  failedAttemptIds: Schema.optional(Schema.Array(Schema.NullOr(TrimmedNonEmptyString))),
   /** The agent was told the required checks on that commit passed. */
   passed: Schema.Boolean,
   /**
@@ -149,8 +151,8 @@ export const ThreadPullRequestWatch = Schema.Struct({
   /** Consecutive comment-only wakes; limited to prevent bot loops. */
   wakes: NonNegativeInt,
   /**
-   * Record pre-existing conflicts and check results on the first reliable read.
-   * Checks waiting on a maintainer still need a notification.
+   * Record pre-existing check results on the first reliable read without a notification.
+   * Conflicts, required rebases and checks waiting on a maintainer still need one.
    */
   awaitingBaseline: Schema.optional(Schema.Literals(["all", "checks"])),
   /**
