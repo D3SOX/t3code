@@ -1121,6 +1121,21 @@ describe("sidebar rename", () => {
     await screen.rerender(show(running, other));
     await vi.waitFor(() => expect(row(other)).not.toBeNull());
     expect(title.query()).toBeNull();
+
+    // A pull request watch started during a rename moves the row to its shelf only afterwards.
+    const watching = {
+      ...other,
+      pendingBackgroundTasks: [
+        { taskId: "pull-request-watch:github.com/acme/app#1", kind: "monitor" as const },
+      ],
+    };
+    await rename(other);
+    await userEvent.keyboard("New");
+    await screen.rerender(show(running, watching));
+    await userEvent.keyboard("er");
+    await expect.element(title).toHaveValue("Newer");
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(row(other)).toBeNull());
   });
 });
 
