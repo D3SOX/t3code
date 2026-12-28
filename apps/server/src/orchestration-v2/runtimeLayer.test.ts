@@ -4978,7 +4978,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           };
           yield* (yield* makeReactor).sweep;
           yield* (yield* makeReactor).sweep;
-          assert.equal((yield* records()).messages.length, 3);
+          // The earlier notice is still queued, so the new one replaces it.
+          assert.equal((yield* records()).messages.length, 2);
           return;
         }
 
