@@ -4,7 +4,6 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { BoringSidebarRow } from "./BoringSidebarSettings";
 import { NotificationSettings } from "./NotificationSettings";
-import { TelemetrySettings } from "./TelemetrySettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import {
@@ -19,7 +18,6 @@ import { useRef, useState } from "react";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  AgentFeedbackMode,
   IDLE_COMPACTION_MODES,
   globalIdleCompaction,
   DEFAULT_UNIFIED_SETTINGS,
@@ -57,6 +55,7 @@ import {
 } from "../../components/desktopUpdate.logic";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
+import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { isElectron } from "../../env";
 import { buildHostedChannelSelectionUrl, type HostedAppChannel } from "../../hostedPairing";
 import {
@@ -77,7 +76,7 @@ import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow, sameSnoozePresets } from "./SnoozePresetsSettings";
 import { useDesktopUpdateState, useRunningAppVersion } from "../../state/desktopUpdate";
-import { managedTelemetryOffMessage, usePrimaryManagedPolicy } from "../../state/managedPolicy";
+import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import {
   getTextGenerationModelOptionsByInstance,
   resolveAppModelSelectionState,
@@ -531,7 +530,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     DEFAULT_UNIFIED_SETTINGS.notificationsOnlyWhenNeeded
       ? [gt`Only when a thread needs you`]
       : []),
-    ...(isElectron && !settings.hostRequestNotificationsEnabled
+    ...(isElectron && hasCloudPublicConfig() && !settings.hostRequestNotificationsEnabled
       ? [gt`T3 Connect join requests`]
       : []),
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
@@ -607,6 +606,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(resizeImageAttachments !== DEFAULT_RESIZE_IMAGE_ATTACHMENTS
       ? [gt`Resize image attachments`]
       : []),
+    ...(settings.defaultScratchEnvironmentId !==
+    DEFAULT_UNIFIED_SETTINGS.defaultScratchEnvironmentId
+      ? [gt`Machine for threads without a project`]
+      : []),
     ...(settings.followUpBehavior !== DEFAULT_UNIFIED_SETTINGS.followUpBehavior
       ? [gt`Follow-up behavior`]
       : []),
@@ -622,6 +625,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.openThreadsAtLastUserMessage !==
     DEFAULT_UNIFIED_SETTINGS.openThreadsAtLastUserMessage
       ? [gt`Open threads at your last message`]
+      : []),
+    ...(settings.contextWindowMeterEnabled !== DEFAULT_UNIFIED_SETTINGS.contextWindowMeterEnabled
+      ? [gt`Context window indicator`]
       : []),
     ...(settings.screenReaderAnnouncements !== DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements
       ? [gt`Screen reader announcements`]
@@ -656,7 +662,8 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.ghqCloneLayout !== DEFAULT_UNIFIED_SETTINGS.ghqCloneLayout
       ? [gt`Clone into host folders`]
       : []),
-    ...(settings.confirmThreadUnpin !== DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin
+    ...(settings.skipThreadUnpinConfirmation !==
+    DEFAULT_UNIFIED_SETTINGS.skipThreadUnpinConfirmation
       ? [gt`Unpin confirmation`]
       : []),
     ...(settings.confirmThreadArchive !== DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive
@@ -755,6 +762,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
       composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
       sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
+      startThreadsInBackground: DEFAULT_UNIFIED_SETTINGS.startThreadsInBackground,
+      defaultScratchEnvironmentId: DEFAULT_UNIFIED_SETTINGS.defaultScratchEnvironmentId,
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
       fileLinkOpenTarget: DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget,
@@ -762,6 +771,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       openThreadsAtLastUserMessage: DEFAULT_UNIFIED_SETTINGS.openThreadsAtLastUserMessage,
       screenReaderAnnouncements: DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements,
       screenReaderWindowTitle: DEFAULT_UNIFIED_SETTINGS.screenReaderWindowTitle,
+      contextWindowMeterEnabled: DEFAULT_UNIFIED_SETTINGS.contextWindowMeterEnabled,
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
@@ -791,7 +801,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadArchive: DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
       confirmTerminalClose: DEFAULT_UNIFIED_SETTINGS.confirmTerminalClose,
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
-      confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
+      skipThreadUnpinConfirmation: DEFAULT_UNIFIED_SETTINGS.skipThreadUnpinConfirmation,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
@@ -817,7 +827,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       browserSearchEngine: DEFAULT_UNIFIED_SETTINGS.browserSearchEngine,
       browserCustomSearchUrl: DEFAULT_UNIFIED_SETTINGS.browserCustomSearchUrl,
       browserAutoShowFloatingPreview: DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview,
-      pullRequestLinksOpenInApp: DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp,
+      pullRequestLinkTarget: DEFAULT_UNIFIED_SETTINGS.pullRequestLinkTarget,
       enableAgentBrowserAccess: DEFAULT_UNIFIED_SETTINGS.enableAgentBrowserAccess,
     });
     setHiddenNavigationEntries([]);
@@ -884,6 +894,44 @@ function AutoSettleDaysInput({
   );
 }
 
+export function LegacyFeaturesSection() {
+  const gt = useGT();
+  const setting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+
+  return (
+    <SettingsSection id="legacy-features" title={gt`Legacy`}>
+      <SettingsRow
+        {...setting("legacy-plan-mode")}
+        description={gt`Restore Build/Plan, /plan, /default, and Shift+Tab. Off uses build mode.`}
+        control={
+          <Switch
+            checked={settings.planModeEnabled}
+            onCheckedChange={(checked) => {
+              updateSettings({ planModeEnabled: Boolean(checked) });
+            }}
+            aria-label={gt`Plan mode (legacy)`}
+          />
+        }
+      />
+      <SettingsRow
+        {...setting("legacy-context-window-indicator")}
+        description={gt`Shows context window usage as a circular indicator in the composer.`}
+        control={
+          <Switch
+            checked={settings.contextWindowMeterEnabled}
+            onCheckedChange={(checked) =>
+              updateSettings({ contextWindowMeterEnabled: Boolean(checked) })
+            }
+            aria-label={gt`Context window indicator (legacy)`}
+          />
+        }
+      />
+    </SettingsSection>
+  );
+}
+
 export function GeneralSettingsPanel() {
   const subsection = useSettingsSubsection();
   const gt = useGT();
@@ -891,6 +939,10 @@ export function GeneralSettingsPanel() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const { environments } = useEnvironments();
+  const preferredScratchEnvironment = environments.find(
+    (environment) => environment.environmentId === settings.defaultScratchEnvironmentId,
+  );
   const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
     readLastEnabledProjectGroupingMode(),
   );
@@ -900,6 +952,60 @@ export function GeneralSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      <SettingsSection id="new-threads" title={gt`New threads`}>
+        <SettingsRow
+          {...setting("no-project-machine")}
+          description={gt`Choose where threads without a project start on this device. The selected machine must be connected.`}
+          resetAction={
+            settings.defaultScratchEnvironmentId !== null ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset machine for threads without a project to default`}
+                onClick={() => updateSettings({ defaultScratchEnvironmentId: null })}
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={settings.defaultScratchEnvironmentId ?? "automatic"}
+              onValueChange={(value) => {
+                const environment = environments.find((entry) => entry.environmentId === value);
+                if (value === "automatic" || environment) {
+                  updateSettings({
+                    defaultScratchEnvironmentId: environment?.environmentId ?? null,
+                  });
+                }
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={gt`Machine for threads without a project`}>
+                <SelectValue>
+                  {preferredScratchEnvironment?.label ??
+                    (settings.defaultScratchEnvironmentId === null
+                      ? gt({ context: "machine choice" })`Automatic`
+                      : gt`Unavailable machine`)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem value="automatic">
+                  {gt({ context: "machine choice" })`Automatic`}
+                </SelectItem>
+                {environments.map((environment) => (
+                  <SelectItem key={environment.environmentId} value={environment.environmentId}>
+                    {environment.connection.phase === "connected"
+                      ? environment.label
+                      : gt`${{ label: environment.label }} (not connected)`}
+                  </SelectItem>
+                ))}
+                {settings.defaultScratchEnvironmentId !== null && !preferredScratchEnvironment ? (
+                  <SelectItem value={settings.defaultScratchEnvironmentId} disabled>
+                    {gt`Unavailable machine`}
+                  </SelectItem>
+                ) : null}
+              </SelectPopup>
+            </Select>
+          }
+        />
+      </SettingsSection>
+
       <SettingsSection {...subsection("notifications")}>
         <NotificationSettings />
         <SettingsRow
@@ -932,7 +1038,7 @@ export function GeneralSettingsPanel() {
             />
           }
         />
-        {isElectron ? (
+        {isElectron && hasCloudPublicConfig() ? (
           <SettingsRow
             {...setting("host-request-notifications")}
             description={
@@ -1072,14 +1178,16 @@ export function GeneralSettingsPanel() {
       <SettingsSection {...subsection("confirmations")}>
         <SettingsRow
           {...setting("unpin-confirmation")}
-          description={<T>Ask before unpinning a thread from the pinned section.</T>}
+          description={gt`Ask before unpinning a thread from the pinned section.`}
           resetAction={
-            settings.confirmThreadUnpin !== DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin ? (
+            settings.skipThreadUnpinConfirmation !==
+            DEFAULT_UNIFIED_SETTINGS.skipThreadUnpinConfirmation ? (
               <SettingResetButton
                 ariaLabel={gt`Reset unpin confirmation to default`}
                 onClick={() =>
                   updateSettings({
-                    confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
+                    skipThreadUnpinConfirmation:
+                      DEFAULT_UNIFIED_SETTINGS.skipThreadUnpinConfirmation,
                   })
                 }
               />
@@ -1087,9 +1195,9 @@ export function GeneralSettingsPanel() {
           }
           control={
             <Switch
-              checked={settings.confirmThreadUnpin}
+              checked={!settings.skipThreadUnpinConfirmation}
               onCheckedChange={(checked) =>
-                updateSettings({ confirmThreadUnpin: Boolean(checked) })
+                updateSettings({ skipThreadUnpinConfirmation: !checked })
               }
               aria-label={gt`Confirm thread unpinning`}
             />
@@ -1334,10 +1442,6 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
-
-      <SettingsSection id="privacy" title={gt`Privacy & telemetry`}>
-        <TelemetrySettings />
-      </SettingsSection>
     </SettingsPageContainer>
   );
 }
@@ -1485,6 +1589,34 @@ export function ChatSettingsPanel() {
 
       <SettingsSection id="follow-ups" title={gt`Follow-ups`}>
         <SettingsRow
+          {...setting("start-threads-in-background")}
+          description={gt`Start new threads in the background with Enter or the send button. Ctrl/⌘+Enter does the opposite; turning this off reverses those actions.`}
+          resetAction={
+            settings.startThreadsInBackground !==
+            DEFAULT_UNIFIED_SETTINGS.startThreadsInBackground ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset start threads in background to default`}
+                onClick={() =>
+                  updateSettings({
+                    startThreadsInBackground: DEFAULT_UNIFIED_SETTINGS.startThreadsInBackground,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.startThreadsInBackground}
+              onCheckedChange={(checked) =>
+                updateSettings({
+                  startThreadsInBackground: Boolean(checked),
+                })
+              }
+              aria-label={gt`Start threads in background`}
+            />
+          }
+        />
+        <SettingsRow
           {...setting("follow-up-behavior")}
           description={
             settings.sendShortcut === "mod-enter-multiline"
@@ -1509,7 +1641,7 @@ export function ChatSettingsPanel() {
             <Select
               value={settings.followUpBehavior}
               onValueChange={(value) => {
-                if (value === "queue" || value === "steer") {
+                if (value === "queue" || value === "next-tool" || value === "steer") {
                   updateSettings({ followUpBehavior: value });
                 }
               }}
@@ -1520,7 +1652,11 @@ export function ChatSettingsPanel() {
                 aria-label={gt`Follow-up behavior`}
               >
                 <SelectValue>
-                  {settings.followUpBehavior === "queue" ? gt`Queue` : gt`Steer`}
+                  {settings.followUpBehavior === "queue"
+                    ? gt`Queue after turn`
+                    : settings.followUpBehavior === "next-tool"
+                      ? gt`Queue after next tool`
+                      : gt`Steer`}
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -1680,6 +1816,7 @@ const TOOL_CALL_VISIBILITY_LABELS: Record<ToolCallVisibility, string | Msg> = {
   showAll: msg("Show all"),
   hideSuccessful: msg("Hide successful"),
   hideAll: msg("Hide all"),
+  viewedImagesOnly: msg("Only viewed images"),
   zen: msg({ context: "tool call visibility" })`Zen`,
 };
 
@@ -2503,7 +2640,9 @@ export function ThreadsSettingsPanel() {
                     model={textGenModel}
                     modelOptions={textGenModelOptions}
                     allowPromptInjectedEffort={false}
-                    includePlanAgent={selectsPlanAgent(textGenModelOptions)}
+                    planModeEnabled={
+                      settings.planModeEnabled || selectsPlanAgent(textGenModelOptions)
+                    }
                     triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                     onModelOptionsChange={(nextOptions) => {
                       updateSettings({
@@ -2587,78 +2726,6 @@ export function ThreadsSettingsPanel() {
         </AdvancedSettings>
       </SettingsSection>
     </SettingsPageContainer>
-  );
-}
-
-const AGENT_FEEDBACK_MODES = AgentFeedbackMode.literals;
-const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string> = {
-  off: msg("Off"),
-  "on-request": msg("When I ask"),
-  auto: msg("Automatic"),
-};
-const AGENT_FEEDBACK_MODE_DESCRIPTIONS: Record<AgentFeedbackMode, string> = {
-  off: msg("Agents send no feedback to the T3 team."),
-  "on-request": msg(
-    "When you ask, agents show you a short report about T3 Code and send it to the T3 team if you approve.",
-  ),
-  auto: msg(
-    "Agents also report T3 Code problems they hit on their own, such as a T3 tool that failed.",
-  ),
-};
-
-function AgentFeedbackRow() {
-  const searchableSetting = useSearchableSetting();
-  const { scope, connectedEnvironments } = useSettingsScope();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const gt = useGT();
-  const m = useMessages();
-  const mixed = useScopedSettingsMixed(["agentFeedback"]);
-  if (
-    scope.kind === "project" ||
-    scope.kind === "checkout" ||
-    connectedEnvironments.length === 0 ||
-    connectedEnvironments.some(
-      (environment) => environment.serverConfig?.environment.capabilities.agentFeedback !== true,
-    )
-  )
-    return null;
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("agent-feedback")}
-      settingKeys={["agentFeedback"]}
-      description={
-        mixed
-          ? gt`The selected machines use different agent feedback modes.`
-          : m(AGENT_FEEDBACK_MODE_DESCRIPTIONS[settings.agentFeedback.mode])
-      }
-      control={
-        <Select
-          value={mixed ? null : settings.agentFeedback.mode}
-          onValueChange={(mode) => {
-            if (mode !== null) updateSettings({ agentFeedback: { mode } });
-          }}
-        >
-          <div className="w-full sm:w-40">
-            <SelectTrigger size="sm" aria-label={gt`Agent feedback`}>
-              <SelectValue>
-                {(mode: AgentFeedbackMode | null) =>
-                  mode === null ? gt`Mixed` : m(AGENT_FEEDBACK_MODE_LABELS[mode])
-                }
-              </SelectValue>
-            </SelectTrigger>
-          </div>
-          <SelectPopup align="end" alignItemWithTrigger={false}>
-            {AGENT_FEEDBACK_MODES.map((mode) => (
-              <SelectItem key={mode} hideIndicator value={mode}>
-                {m(AGENT_FEEDBACK_MODE_LABELS[mode])}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-      }
-    />
   );
 }
 
@@ -2780,7 +2847,6 @@ export function MaintenanceSettingsPanel() {
       <StorageCleanupSections />
 
       <SettingsSection {...subsection("diagnostics-section")}>
-        <AgentFeedbackRow />
         <SettingsRow
           {...setting("diagnostics")}
           description={
@@ -2809,11 +2875,9 @@ export function AboutSettingsPanel() {
   const subsection = useSettingsSubsection();
   const setting = useSearchableSetting();
   const gt = useGT();
-  const messages = useMessages();
   const primaryPolicy = usePrimaryManagedPolicy();
   // The Welcome page sets up this computer, so it needs one.
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const telemetryOff = managedTelemetryOffMessage(primaryPolicy, messages);
   return (
     <SettingsPageContainer>
       <SettingsSection {...subsection("about")}>
@@ -2869,11 +2933,7 @@ export function AboutSettingsPanel() {
       <SettingsSection id="legal" title={gt`Legal`}>
         <SettingsRow
           {...setting("privacy-policy")}
-          description={
-            telemetryOff === undefined
-              ? gt`How we handle your data, including the pseudonymous product usage data T3 Code collects.`
-              : gt`How we handle your data. ${{ telemetryOff }}`
-          }
+          description={gt`How we handle your data.`}
           control={
             <Button
               render={<a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer noopener" />}

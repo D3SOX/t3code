@@ -49,14 +49,16 @@ On web or desktop open **Diff** in the right panel. In the source picker choose 
 
 ## Create, review, and merge pull requests
 
-Use **Git actions** to commit, push and open a PR. In **Pull requests**, draft comments stay local until submitted. **Load new commits** before submitting or merging if the branch changed. On mobile choose **Work on PR** to start a worktree on that branch.
+Use **Git actions** to commit, push and open a PR. **Settings → Source control & issues** sets the writing style and can turn off automatic thread titles and worktree branch names. In **Pull requests**, draft comments stay local until submitted. **Load new commits** before submitting or merging if the branch changed. On mobile choose **Work on PR** to start a worktree on that branch.
 
 - Enable **Settings → Source control & issues → Review guides**, then **Guide → Write guide** for a Claude or Codex walkthrough. Use **Rewrite guide** after pushes.
 - To route PRs through another machine signed into the same account, enable **Settings → Environments → Pull request sharing** (**Pull request routing** on mobile) on both. Grant **Read and act** only to machines you control.
 
 ## Linked pull requests and watching
 
-Manage PRs in **Linked items**. Ask the parent agent to watch a PR or toggle the eye in thread details. Required checks passing, failures, approval requests, reviews, comments, conflicts and merge or closure can wake the agent. Toggle off to stop watching without stopping the thread.
+Manage PRs in **Linked items**. Ask the parent agent to watch a PR or toggle the eye in thread details. Required checks passing, failures, approval requests, reviews, comments, conflicts and merge or closure can wake the agent. Updates also say when a review bot finishes its check, even without a review. Toggle off to stop watching without stopping the thread.
+
+Threads waiting on a watched PR appear under **Watching PRs** in the sidebar and never settle on their own. They leave the section when the agent resumes, or when they need your answer, approval or a look at a failure. Pinned and snoozed threads stay in their sections.
 
 Watching also ends on merge, close, Stop, settlement, archive, ten consecutive comment-only wakes or eight consecutive read failures. Unsupported hosts can save links without tracking status.
 

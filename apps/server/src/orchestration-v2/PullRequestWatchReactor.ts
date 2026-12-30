@@ -87,6 +87,7 @@ const SWEEP_MINUTES = 2;
 const CHECKS_INTERVAL = "30 seconds";
 /** A push can target another branch, so an unchanged head cannot hold the thread forever. */
 const PUSH_GRACE_MS = 30_000;
+/** Reads in a row that failed for a reason other than a rate limit before the watch ends. */
 const READ_FAILURE_LIMIT = 8;
 const CURSOR_FAILURE_LIMIT = 3;
 /** Group reads in flight at once, inside the host's own request limit. */
@@ -120,9 +121,11 @@ interface WatchTarget {
   readonly watch: ThreadPullRequestWatch;
 }
 
+/** Every thread of one project that watches one pull request, read once per pass. */
 interface WatchGroup {
   readonly key: string;
   readonly targets: ReadonlyArray<WatchTarget>;
+  /** What sync last saw of the pull request, to skip a read when nothing moved. */
   readonly fingerprint: string;
 }
 
@@ -136,20 +139,28 @@ interface PendingRemarks {
   readonly reviewThreads: ProviderChangeRequestActivity["reviewThreads"];
 }
 
+/** The last successful read of a pull request, kept in memory: a restart reads each once. */
 interface LastRead {
   readonly pending?: PendingRemarks;
   readonly deferredThrough?: number;
+  /** When the activity was last read. */
   readonly at: number;
   readonly detailAt: number;
+  /** The sync snapshot this read saw. */
   readonly fingerprint: string;
+  /** A check was still running or mergeability unknown, so the detail can move unannounced. */
   readonly inFlight: boolean;
   readonly pendingChecks?: string;
+  /** The last activity read listed every remark; an incomplete one is read again. */
   readonly remarksComplete: boolean;
+  /** The watches this read evaluated; a watch started since takes its first look next pass. */
   readonly watches: ReadonlySet<string>;
+  /** The host fingerprint parts these reads answer, when the host gives one. */
   readonly status: string | null;
   readonly remarks: string | null;
 }
 
+/** Which reads a pass makes for one pull request. */
 interface ReadPlan {
   readonly detail: boolean;
   readonly activity: boolean;
@@ -173,6 +184,10 @@ interface HeldWake {
 
 const watchKey = ({ thread, watch }: WatchTarget) => `${thread.id} ${watch.startedAt}`;
 
+/**
+ * Why a watch ended. `stopped` is anything outside this reactor: the agent unwatched, the user
+ * pressed Stop, or the thread settled, archived, or was deleted between passes.
+ */
 type WatchEndReason =
   | "merged"
   | "closed"
@@ -183,12 +198,21 @@ type WatchEndReason =
   | "subagent"
   | "stopped";
 
+/**
+ * What one watch did while this server ran, logged once when it ends so we can see how long
+ * watches stay quiet. Kept in memory: a watch older than the server process only has partial
+ * numbers, and one that ends while the server is down, or starts and ends between two passes,
+ * is not logged.
+ */
 interface WatchLife {
   readonly threadId: string;
   readonly pullRequest: string;
   readonly startedAt: number;
+  /** The head commit the last successful read saw. */
   readonly headSha: string | null;
+  /** When a pass last saw the head commit move, or the start. */
   readonly pushedAt: number;
+  /** Longest time between pushes, not counting the time since the last one. */
   readonly longestQuietMs: number;
   readonly wakes: number;
   readonly reads: number;
@@ -227,6 +251,7 @@ function planRead(
   fingerprint: ProviderChangeRequestWatchFingerprint | null,
   now: number,
 ): ReadPlan {
+  // A watch takes its first look with everything.
   if (last === undefined || group.targets.some((target) => !last.watches.has(watchKey(target)))) {
     return { detail: true, activity: true };
   }
@@ -279,6 +304,8 @@ function watchesEqual(left: ThreadPullRequestWatch, right: ThreadPullRequestWatc
     left.passedChecks.join("\n") === right.passedChecks.join("\n") &&
     (left.owedChecks ?? []).join("\n") === (right.owedChecks ?? []).join("\n") &&
     (left.awaitingApproval ?? []).join("\n") === (right.awaitingApproval ?? []).join("\n") &&
+    left.allPassedChecks?.join("\n") === right.allPassedChecks?.join("\n") &&
+    left.completedChecks?.join("\n") === right.completedChecks?.join("\n") &&
     left.remarksThrough === right.remarksThrough &&
     left.remarkIds.join("\n") === right.remarkIds.join("\n") &&
     left.reportedPreMergeFailures?.remarkId === right.reportedPreMergeFailures?.remarkId &&
@@ -286,6 +313,8 @@ function watchesEqual(left: ThreadPullRequestWatch, right: ThreadPullRequestWatc
     left.conflicting === right.conflicting &&
     left.rebaseRequired === right.rebaseRequired &&
     left.mergeQueueRemovalId === right.mergeQueueRemovalId &&
+    (left.finishedReviews ?? []).join("\n") === (right.finishedReviews ?? []).join("\n") &&
+    left.descriptionReactions?.join("\n") === right.descriptionReactions?.join("\n") &&
     left.wakes === right.wakes &&
     left.awaitingBaseline === right.awaitingBaseline &&
     left.checksAwaitedSince === right.checksAwaitedSince &&
@@ -295,10 +324,12 @@ function watchesEqual(left: ThreadPullRequestWatch, right: ThreadPullRequestWatc
   );
 }
 
+/** Read each watched PR once per project, skipping unchanged fingerprints. Terminal PR states wake the agent before ending watches; settled or archived threads end them. */
 export class PullRequestWatchReactor extends Context.Service<
   PullRequestWatchReactor,
   {
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
+    /** One pass over every watched pull request. */
     readonly sweep: Effect.Effect<void>;
   }
 >()("t3/orchestration-v2/PullRequestWatchReactor") {}
@@ -375,6 +406,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
   const ended = (target: WatchTarget, reason: WatchEndReason) =>
     Effect.suspend(() => reportEnd(lifeKey(target), lifeOf(target), reason));
 
+  // Reads in a row that failed, per pull request. Kept in memory: a restart only delays the stop.
   const readFailures = new Map<string, number>();
   /** The last sweep's groups, whose pull requests get host change feeds. */
   let currentGroups: ReadonlyArray<WatchGroup> = [];
@@ -386,6 +418,8 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     [...(agentEnds.get(target.thread.id)?.values() ?? [])].filter((end) =>
       AgentPullRequestEnds.endsPullRequest(end, target.link.number),
     );
+  // Replies past each long thread's first page, per pull request, so a pass pages a thread
+  // again only when the host's count of it moves. A restart pages each thread once more.
   const threadTails = new Map<
     string,
     {
@@ -398,6 +432,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     }
   >();
 
+  // Host-level identity, with the repository as linked, the way pull request sync reads it.
   const identityOf = (link: ThreadPullRequestLink) => ({
     host: normalizeThreadPullRequestKey(link).host,
     repository: link.repository,
@@ -405,8 +440,8 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
   });
 
   /**
-   * The orchestrator applies this only while the same watch is on, so a stop or restart
-   * that lands during the host read wins.
+   * Records what a pass saw, and wakes the agent with it. The orchestrator applies this only
+   * while the same watch is on, so a stop or restart that lands during the host read wins.
    */
   const record = Effect.fn("PullRequestWatchReactor.record")(function* (
     target: WatchTarget,
@@ -678,6 +713,10 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
           ? "subagent"
           : undefined;
 
+  /**
+   * Runs one thread's step for each thread in a group, so one refusal does not skip the rest.
+   * Succeeds with whether every step landed.
+   */
   const eachTarget = <E>(
     group: WatchGroup,
     step: (target: WatchTarget) => Effect.Effect<void, E>,
@@ -686,6 +725,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       step(target).pipe(
         Effect.as(true),
         Effect.catchCause((cause) => {
+          // A thread that did not get its update must not wait for the quiet reread.
           lastReads.delete(group.key);
           return logFailure("pull request watch update failed", {
             threadId: target.thread.id,
@@ -710,6 +750,12 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     return { projectId: first.thread.projectId, ...identityOf(first.link) };
   };
 
+  /**
+   * The host fingerprint of a watched pull request, read for every group at once so they share
+   * one batched request. Null, for a host without one or one that gave no answer, keeps the
+   * sync-snapshot gating; "paused" skips the pass while the host is rate limited, since every
+   * read would be refused.
+   */
   const fingerprintOf = (group: WatchGroup) =>
     pullRequests.watchFingerprint(referenceOf(group)).pipe(
       Effect.catchCause(
@@ -718,7 +764,9 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
             ? Effect.interrupt
             : providerFailureReason(cause) === "rate-limited"
               ? Effect.succeed("paused")
-              : Effect.logDebug("pull request watch fingerprint failed", {
+              : // The snapshot-gated reads report a host that cannot be read, and count toward
+                // giving up.
+                Effect.logDebug("pull request watch fingerprint failed", {
                   pullRequest: group.key,
                   cause,
                 }).pipe(Effect.as(null)),
@@ -785,6 +833,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     const detail = detailRead.value;
     for (const target of group.targets) {
       const life = lifeOf(target);
+      // The first read only learns the head, so it is not a push.
       const headSha = detail.headSha ?? life.headSha;
       const pushed = life.headSha !== null && headSha !== life.headSha;
       lives.set(lifeKey(target), {
@@ -920,11 +969,17 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       remarks: fingerprint?.remarks ?? null,
     });
     yield* eachTarget({ ...group, targets }, (target) => {
-      const report = evaluatePullRequestWatch(target.watch, detail, remarks, now);
+      const report = evaluatePullRequestWatch(
+        target.watch,
+        detail,
+        remarks,
+        now,
+        page?.reactions ?? null,
+      );
       if (report.changes.length > 0) {
         const wake = {
           ...pullRequestWatchMessage({
-            number: target.link.number,
+            ...identityOf(target.link),
             url: target.link.url,
             baseBranch: detail.baseBranch,
             headSha: report.next.headSha,

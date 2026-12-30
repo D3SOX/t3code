@@ -71,7 +71,6 @@ describe("decodePreferences", () => {
       composerEnterBehavior: "newline",
       projectGroupingMode: "repository_path",
       threadListFilters: { environmentId: null, projectKey: "repo:github.com/t3/code" },
-      threadSearchHistory: ["flaky deploy", "sidebar"],
       pullRequestListFilters: {
         environmentId: null,
         controls: { "": { state: "all", involvement: "authored", filters: {}, sort: "oldest" } },
@@ -118,6 +117,7 @@ describe("decodePreferences", () => {
       hiddenSettingsUnlocked: true,
       useLastProjectForNewThreads: false,
       lastThreadProject: { environmentId: "env-1", projectId: "proj-1" },
+      worktreeRepositoriesByProject: { "env-1:proj-1": ["/shop/api"], "env-1:proj-2": [] },
       lastModelSelection: {
         instanceId: ProviderInstanceId.make("claudeAgent"),
         model: "fable",
@@ -135,8 +135,8 @@ describe("decodePreferences", () => {
         keep: [],
       },
       threadRowLayoutSetAt: "2026-11-30T10:00:00.000Z",
-      connectionTracesEnabled: false,
       threadListWorkingShelfExpanded: true,
+      threadListWatchingShelfExpanded: true,
       threadListCollapsedProjectFolders: ["repo:github.com/t3/code"],
       threadListToggledGroups: ["group-1", "settled:group-2"],
       threadListSnoozedShelfExpanded: true,

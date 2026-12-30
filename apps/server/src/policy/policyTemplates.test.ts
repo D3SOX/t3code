@@ -7,9 +7,10 @@ import {
 
 import { windowsAdmx } from "./policyTemplates.ts";
 
+// Telemetry stays readable for deployed policies, but there is nothing left to control.
 it("gives every registry value the Windows reader accepts a Group Policy control", () => {
   const admx = windowsAdmx();
-  for (const name of Object.keys(WINDOWS_POLICY_VALUES)) {
+  for (const name of Object.keys(WINDOWS_POLICY_VALUES).filter((key) => key !== "Telemetry")) {
     assert.include(admx, `valueName="${name}"`);
   }
   for (const key of Object.keys(WINDOWS_POLICY_LISTS)) {

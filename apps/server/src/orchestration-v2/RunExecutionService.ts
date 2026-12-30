@@ -66,7 +66,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
 import type { ProjectionStoreV2Error } from "./ProjectionStore.ts";
 import {
   knownProviderFailureMessage,
@@ -120,14 +119,6 @@ function isTerminalProviderTurnStatus(status: OrchestrationV2ProviderTurn["statu
 function isSettledSubagentStatus(status: OrchestrationV2Subagent["status"]): boolean {
   return !isOrchestrationV2WorkActive(status);
 }
-
-/** A provider-native subagent's turns arrive on its parent's run, but the parent agent started them. */
-const NATIVE_SUBAGENT_TURN_ORIGIN: ProviderUsageAnalytics.ProviderTurnOrigin = {
-  createdBy: "agent",
-  creationSource: "provider",
-  scheduled: false,
-  subagent: true,
-};
 
 const backgroundCapableTurnItemTypes: ReadonlySet<OrchestrationV2TurnItem["type"]> = new Set([
   "command_execution",
@@ -914,7 +905,6 @@ export const layer: Layer.Layer<
     const previewAgentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
-    const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -968,6 +958,7 @@ export const layer: Layer.Layer<
         readonly terminal: ProviderTerminalEvent;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
+        readonly completionSilent?: boolean;
         readonly refreshAfterTurn: Effect.Effect<void>;
         readonly writeIfRunCurrent?: {
           readonly activeAttemptId: RunAttemptId;
@@ -1081,6 +1072,8 @@ export const layer: Layer.Layer<
         const finalizedRun: OrchestrationV2Run = {
           ...runWithoutDelegatedCompletion,
           status: persistedStatus,
+          completionSilent:
+            input.terminal.status === "completed" && input.completionSilent === true,
           completedAt,
           ...(input.terminal.status === "completed" && input.terminal.permissionDenied === true
             ? { permissionDenied: true as const }
@@ -1351,18 +1344,6 @@ export const layer: Layer.Layer<
         } else {
           yield* eventSink.writeWithEffects(finalization);
         }
-        yield* turnAnalytics.runSettled({
-          runId: input.run.id,
-          status: input.terminal.status,
-          completedAt,
-          childrenRunning: hasOpenSubagentProjection && cascadedSubagentEvents.length === 0,
-          ...(input.terminal.failure == null
-            ? {}
-            : {
-                failureClass: input.terminal.failure.class,
-                failureCode: input.terminal.failure.code,
-              }),
-        });
         yield* input.refreshAfterTurn;
         return true;
       },
@@ -1399,12 +1380,6 @@ export const layer: Layer.Layer<
           Effect.map(Fiber.join),
         ),
       startRootRun: Effect.fn("RunExecutionService.startRootRun")(function* (input) {
-        const rootTurnOrigin: ProviderUsageAnalytics.ProviderTurnOrigin = {
-          createdBy: input.message.createdBy,
-          creationSource: input.message.creationSource,
-          scheduled: input.message.scheduledTaskId !== undefined,
-          subagent: input.appThread.lineage.relationshipToParent === "subagent",
-        };
         // Startup failure and stream shutdown can report the same attempt.
         const refreshAfterTurn = yield* Effect.cached(
           finalizationObserver.refreshAfterTurn(input.appThread.projectId).pipe(
@@ -1508,26 +1483,9 @@ export const layer: Layer.Layer<
         const terminalObservedAt = yield* Ref.make<DateTime.Utc | null>(null);
         const latestTurnItemOrdinal = yield* Ref.make(input.providerTurnOrdinal * 100);
         const latestProviderThread = yield* Ref.make(input.providerThread);
+        const latestRootResponseEmpty = yield* Ref.make(false);
+        const rootAssistantNodeIds = new Set([input.rootNode.id]);
         const latestRootProviderTurn = yield* Ref.make<OrchestrationV2ProviderTurn | null>(null);
-        // Later root turns in one attempt are provider continuations, such as Codex goal turns.
-        let firstRootProviderTurnId: ProviderTurnId | undefined;
-        const analyticsContext = {
-          runId: input.run.id,
-          modelSelection: input.modelSelection,
-          runtimeMode: input.runtimePolicy.runtimeMode,
-          interactionMode: input.runtimePolicy.interactionMode,
-          origin: rootTurnOrigin,
-          ...(input.run.restartContinuationOfRunId === undefined
-            ? {}
-            : { restartContinuation: true }),
-        } satisfies ProviderUsageAnalytics.ProviderTurnAnalyticsContext;
-        if (input.attempt.reason === "initial") {
-          yield* turnAnalytics.runStarted({
-            runId: input.run.id,
-            driver: input.providerThread.driver,
-            context: { ...analyticsContext, segment: "initial" },
-          });
-        }
         const routeIdentity: ProviderEventRouteIdentity = {
           threadId: input.run.threadId,
           runId: input.run.id,
@@ -1658,6 +1616,7 @@ export const layer: Layer.Layer<
           }
           const providerThread = yield* Ref.get(latestProviderThread);
           const openSubagents = yield* Ref.get(openRunOwnedSubagents);
+          const completionSilent = yield* Ref.get(latestRootResponseEmpty);
           const writeTerminal = Effect.fnUntraced(
             function* (settledTerminal: ProviderTerminalEvent) {
               const completingHandoff =
@@ -1703,6 +1662,7 @@ export const layer: Layer.Layer<
                 ...(abandonedProviderTurn === undefined ? {} : { abandonedProviderTurn }),
                 ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
                 terminal: settledTerminal,
+                completionSilent,
                 completedAt,
                 failureItemPersisted: settledTerminal.status === "failed",
                 refreshAfterTurn,
@@ -2237,34 +2197,9 @@ export const layer: Layer.Layer<
           const isRootProviderThreadUpdate =
             event.type === "provider_thread.updated" &&
             event.providerThread.id === input.providerThread.id;
-          const nativeChildTurn =
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.providerThreadId !== input.providerThread.id;
-          // A root turn may report only its turn.terminal, which the ingestor turns into its update.
-          const rootProviderTurnId =
-            event.type === "turn.terminal"
-              ? event.providerTurnId
-              : event.type === "provider_turn.updated" && !nativeChildTurn
-                ? event.providerTurn.id
-                : undefined;
-          firstRootProviderTurnId ??= rootProviderTurnId;
           const observedAt =
             event.type === "turn.terminal" ? yield* Ref.get(terminalObservedAt) : null;
           const storedEvents = yield* providerEventIngestor.ingestNormalized({
-            analyticsContext: nativeChildTurn
-              ? {
-                  ...analyticsContext,
-                  origin: NATIVE_SUBAGENT_TURN_ORIGIN,
-                  segment: "native_child",
-                }
-              : {
-                  ...analyticsContext,
-                  segment:
-                    rootProviderTurnId !== undefined &&
-                    rootProviderTurnId !== firstRootProviderTurnId
-                      ? "continuation"
-                      : input.attempt.reason,
-                },
             providerSessionId: input.providerSessionId,
             providerInstanceId: input.run.providerInstanceId,
             threadId: input.run.threadId,
@@ -2479,6 +2414,30 @@ export const layer: Layer.Layer<
             if (hold) return yield* scheduleIdleFlush;
           }
           let storedEventCount = 0;
+          if (
+            event.type === "node.updated" &&
+            event.node.threadId === input.run.threadId &&
+            event.node.runId === input.run.id &&
+            event.node.kind === "assistant_message" &&
+            event.node.parentNodeId === input.rootNode.id
+          ) {
+            // Providers can give each root reply its own node; subagent replies
+            // live below their subagent node and must not affect completion.
+            rootAssistantNodeIds.add(event.node.id);
+          }
+          if (
+            event.type === "message.updated" &&
+            event.message.threadId === input.run.threadId &&
+            event.message.runId === input.run.id &&
+            (event.message.nodeId === null || rootAssistantNodeIds.has(event.message.nodeId)) &&
+            event.message.role === "assistant"
+          ) {
+            // Earlier commentary and tool output do not make an empty final answer Done.
+            yield* Ref.set(
+              latestRootResponseEmpty,
+              event.message.text.trim().length === 0 && event.message.attachments.length === 0,
+            );
+          }
           const deliveredEvent = assistantStreaming.filter(event, now);
           const startedRootTurn =
             event.type === "provider_turn.updated" &&

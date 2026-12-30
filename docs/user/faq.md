@@ -14,7 +14,7 @@ See [Claude routers](./providers-claude.md#openrouter-and-local-routers) and [te
 
 ## Where does my code go?
 
-Your host runs the agent, which sends context to its provider. [T3 Connect](./remote-access.md) routes remote sessions through a Cloudflare tunnel when a direct route isn't available. Check [telemetry and mobile diagnostics](./telemetry.md) separately.
+Your host runs the agent, which sends context to its provider. [T3 Connect](./remote-access.md) routes remote sessions through a Cloudflare tunnel when a direct route isn't available. This fork sends no usage events, error reports or connection diagnostics. See [Telemetry](./telemetry.md).
 
 ## Why is my provider missing?
 

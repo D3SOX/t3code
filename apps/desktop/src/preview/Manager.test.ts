@@ -196,7 +196,6 @@ const managerLayer = (
         register: () => Effect.void,
         recordMetrics: () => Effect.void,
         shutdown: Effect.void,
-        mainRendererGone: Stream.empty,
       }),
     ),
     Layer.provideMerge(DesktopBrowserHost.layer),

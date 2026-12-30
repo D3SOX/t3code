@@ -18,6 +18,7 @@ import { isMacPlatform } from "~/lib/utils";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
+import { LegacyFeaturesSection } from "./SettingsPanels";
 import { Switch } from "../ui/switch";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
@@ -37,14 +38,15 @@ export function LabsSettingsPanel() {
         <ThreadGroupsRow />
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
-        {/* Clerk is only mounted when this build has T3 Connect. */}
-        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
+        {/* Guests arrive through T3 Connect, so a build without it has no guest links. */}
+        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : null}
         <WorkflowsRow />
         <BackgroundCompactionRow />
         {isElectron && !isMacPlatform(navigator.platform) ? <KeepRunningInTrayRow /> : null}
         <DeleteOldToolCallsRow />
       </SettingsSection>
       <HiddenSettingsSection />
+      <LegacyFeaturesSection />
     </SettingsPageContainer>
   );
 }

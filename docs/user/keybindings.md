@@ -14,6 +14,8 @@ On web and desktop, `F6` and `Shift+F6` cycle workspace or Settings areas. Add `
 
 Set **Settings → Chat → Send shortcut** for Enter. Shift+Enter inserts a newline. See [queueing and steering](./composer.md#send-while-the-agent-is-working).
 
+New threads start in the background and leave a fresh composer ready. Turn off **Settings → General → Start threads in background** to open them instead. In a new thread, `mod+Enter` does the opposite of that setting. In an idle thread it sends and opens the next one.
+
 ## Hardware keyboards on iPad and Android
 
 Mobile lets you change Return behavior. The web and desktop shortcut editor and F6 navigation are unavailable here.
@@ -58,7 +60,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 
 ## Reserved and platform shortcuts
 
-- `mod+w` (desktop) closes the focused terminal, the selected range of right-panel tabs, or the active tab if there is no range. On web, browsers intercept `mod+w`. Rebind `rightPanel.close` and `terminal.close` to a shortcut such as `alt+w`.
+- `Ctrl+Shift+W` closes the focused terminal. `Ctrl+W` stays with the shell. Outside the terminal, `mod+w` (desktop) closes the selected range of right-panel tabs, or the active tab if there is no range, and never the desktop window. On web, browsers intercept `mod+w`. Rebind `rightPanel.close` to a shortcut such as `alt+w`.
 - `mod+shift+t`: Reopens the last closed panel tab (files, diffs, PRs, browsers, devices) in order. Browser tabs reopen as fresh sessions. Rebind on web if your browser intercepts it.
 - Keep `!terminalFocus` when remapping shortcuts that shouldn't intercept terminal input. `sidebar.toggle` ignores `Ctrl+B` inside terminals so `tmux` keeps its prefix (`Cmd+B` still works on macOS).
 

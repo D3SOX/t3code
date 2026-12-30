@@ -161,7 +161,6 @@ import {
   filterGroup,
   filterMenu,
   NavigationBar,
-  useSearchField,
 } from "../../ui/NavigationBar.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
@@ -169,7 +168,6 @@ import { reviewPrompt } from "../appStore/reviewPrompt.ts";
 import { HostPressurePill } from "./HostPressurePill.tsx";
 import * as Actions from "./threadListActions.ts";
 import { ThreadListSelectionBar } from "./ThreadListSelectionBar.tsx";
-import { ThreadSearchRecents } from "./ThreadSearchRecents.tsx";
 import {
   openAppLink,
   openNewChatWithDraft,
@@ -196,11 +194,6 @@ import {
   ThreadGroupHeader,
 } from "./ThreadListParts.tsx";
 import {
-  rememberActiveThreadSearch,
-  rememberThreadSearch,
-  setActiveThreadSearch,
-} from "./threadSearchHistory.ts";
-import {
   requestSearchMatchJump,
   ThreadListRow,
   threadRowsEqual,
@@ -210,7 +203,7 @@ import {
 import { useBottomInset, useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
-type ShelfKind = "working" | "snoozed" | "settled";
+type ShelfKind = keyof typeof SHELF_PREFERENCE;
 
 const SELECTION_DISMISS_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "back",
@@ -271,9 +264,17 @@ const LIST_END_GAP = 16;
 
 const SHELF_PREFERENCE = {
   working: "threadListWorkingShelfExpanded",
+  watching: "threadListWatchingShelfExpanded",
   snoozed: "threadListSnoozedShelfExpanded",
   settled: "threadListSettledShelfExpanded",
 } as const;
+
+const SHELF_KIND = {
+  "list-working-shelf": "working",
+  "list-watching-shelf": "watching",
+  "list-snoozed-shelf": "snoozed",
+  "list-settled-shelf": "settled",
+} as const satisfies Record<string, ShelfKind>;
 
 const chatRenderers: ListRenderers<Rows> = {
   shelfGap: ({ item }) => <View layout={{ height: item.height }} />,
@@ -695,12 +696,6 @@ function ChatsContent() {
   );
   const preferences = useAtomValueWhileVisible(preferencesAtom, focused);
   const connectionStatus = useConnectionStatus();
-  const changeQuery = useCallback((text: string) => {
-    setActiveThreadSearch(text);
-    setQuery(text);
-  }, []);
-  const searchField = useSearchField();
-  const [searchOpen, setSearchOpen] = useState(false);
 
   // apps/mobile's list chips: one machine or all, one project group or all, saved across launches.
   const connectedEnvironments = environments.filter(
@@ -975,6 +970,7 @@ function ChatsContent() {
   ]);
   const {
     threadListWorkingShelfExpanded: workingShelfExpanded,
+    threadListWatchingShelfExpanded: watchingShelfExpanded,
     threadListSnoozedShelfExpanded: snoozedShelfExpanded,
     threadListSettledShelfExpanded: settledShelfExpanded,
     threadListToggledGroups,
@@ -1033,6 +1029,7 @@ function ChatsContent() {
         workingShelfEnabled,
         workingShelfExpanded,
         projectFolders,
+        watchingShelfExpanded,
         inboxReturnAt: inbox.returnedAt,
         isWorking: inbox.isWorking,
         snoozedShelfExpanded,
@@ -1057,6 +1054,7 @@ function ChatsContent() {
       workingShelfEnabled,
       workingShelfExpanded,
       projectFolders,
+      watchingShelfExpanded,
       inbox,
       snoozedShelfExpanded,
       settledShelfExpanded,
@@ -1093,6 +1091,9 @@ function ChatsContent() {
         workingCount: layout.workingCount,
         workingShelfExpanded,
         workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
+        watchingCount: layout.watchingCount,
+        watchingShelfExpanded,
+        watchingShelfHeaderIndex: layout.watchingShelfHeaderIndex,
         snoozedCount: layout.snoozedCount,
         snoozedShelfExpanded,
         snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
@@ -1108,6 +1109,7 @@ function ChatsContent() {
       layout,
       pendingTasks,
       workingShelfExpanded,
+      watchingShelfExpanded,
       snoozedShelfExpanded,
       settledShelfExpanded,
       snoozeLabelNow,
@@ -1617,13 +1619,8 @@ function ChatsContent() {
             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
           },
         });
-      } else {
-        const kind: ShelfKind =
-          entry.type === "list-working-shelf"
-            ? "working"
-            : entry.type === "list-snoozed-shelf"
-              ? "snoozed"
-              : "settled";
+      } else if (entry.type !== "list-section") {
+        const kind = SHELF_KIND[entry.type];
         listRows.push({
           type: "shelf",
           key: entry.key,
@@ -1719,17 +1716,8 @@ function ChatsContent() {
     inSidebar,
   ]);
 
-  // Cancel and the clear button empty the field in one step; apps/mobile remembers the search then.
-  const handleSearchChange = (text: string) => {
-    if (text.trim() === "" && searchQuery.length > 1) {
-      rememberThreadSearch(searchQuery);
-    }
-    changeQuery(text);
-  };
   // Android keeps Environment and Project in this menu; iOS shows them as chips above the list.
   const headerFilterGroups = Platform.OS === "android" && environmentCount > 0 ? chipGroups : [];
-  const searchHistory = preferences.threadSearchHistory;
-  const showSearchRecents = searchOpen && query === "" && searchHistory.length > 0;
   const openEnvironments = () =>
     openAppLink({ kind: "settings", screen: { name: "Environments" } });
   const openAddEnvironment = () =>
@@ -1755,7 +1743,6 @@ function ChatsContent() {
       return true;
     }
     requestSearchMatchJump(contextFor(entry).searchMatch);
-    rememberActiveThreadSearch();
     openAppLink({
       kind: "thread",
       environmentId: entry.item.thread.environmentId,
@@ -1887,9 +1874,7 @@ function ChatsContent() {
         }}
         search={{
           placeholder: m(msg("Search threads")),
-          onChange: handleSearchChange,
-          onActiveChange: setSearchOpen,
-          field: searchField,
+          onChange: setQuery,
         }}
         {...(headerFilterGroups.length > 0 ? { filters: filterMenu(headerFilterGroups) } : {})}
         {...(Platform.OS === "android" && hasVisibleThreads && !selectionMode
@@ -1922,19 +1907,6 @@ function ChatsContent() {
             : {})}
         />
       )}
-      {showSearchRecents ? (
-        <View
-          layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-          style={{ background: inSidebar ? theme.drawer : theme.screen }}
-        >
-          <ThreadSearchRecents
-            searches={searchHistory}
-            sidebarPane={inSidebar}
-            onSelect={searchField.setText}
-            onClear={() => void savePreferences({ threadSearchHistory: [] })}
-          />
-        </View>
-      ) : null}
       {selectionMode ? (
         <ThreadListSelectionBar
           plan={bulkPlan}

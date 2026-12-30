@@ -44,9 +44,6 @@ const configuredRelayUrl = repoEnv.VITE_T3CODE_RELAY_URL?.trim() || "";
 const configuredClerkPublishableKey = repoEnv.VITE_CLERK_PUBLISHABLE_KEY?.trim() || "";
 const configuredClerkJwtTemplate = repoEnv.VITE_CLERK_JWT_TEMPLATE?.trim() || "";
 const configuredClerkCliOAuthClientId = repoEnv.VITE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() || "";
-const configuredRelayTracingUrl = repoEnv.VITE_RELAY_OTLP_TRACES_URL?.trim() || "";
-const configuredRelayTracingDataset = repoEnv.VITE_RELAY_OTLP_TRACES_DATASET?.trim() || "";
-const configuredRelayTracingToken = repoEnv.VITE_RELAY_OTLP_TRACES_TOKEN?.trim() || "";
 const configuredHostedAppChannel = process.env.VITE_HOSTED_APP_CHANNEL?.trim() || "";
 const configuredReleaseChannel =
   process.env.T3CODE_BUILT_DEV === "1" ? "dev" : process.env.VITE_RELEASE_CHANNEL?.trim() || "";
@@ -133,6 +130,31 @@ const browserTestProject = {
   // Pre-bundle lazy browser and worker dependencies to avoid mid-run reloads.
   optimizeDeps: {
     include: [
+      "@base-ui/react/preview-card",
+      "hast-util-to-html",
+      "hast-util-to-jsx-runtime",
+      "html-url-attributes",
+      "katex",
+      "@t3tools/shared > mdast-util-directive",
+      "@t3tools/shared > micromark-extension-directive",
+      "@t3tools/shared > micromark-util-character",
+      "micromark-util-combine-extensions",
+      "pele/lazy",
+      "@t3tools/shared > property-information",
+      "react-markdown",
+      "@t3tools/shared > rehype-raw",
+      "@t3tools/shared > rehype-sanitize",
+      "@t3tools/shared > remark-breaks",
+      "remark-rehype",
+      "vfile",
+      "remark-gfm",
+      "remark-math",
+      "remark-parse",
+      "@t3tools/client-runtime > unbash",
+      "unified",
+      "@base-ui/react/combobox",
+      "@base-ui/react/radio",
+      "@base-ui/react/radio-group",
       "vite-plus/test/browser",
       "@base-ui/react/autocomplete",
       "@effect/vitest",
@@ -487,11 +509,6 @@ export default defineConfig(({ command, mode }) => {
       "import.meta.env.VITE_CLERK_CLI_OAUTH_CLIENT_ID": JSON.stringify(
         configuredClerkCliOAuthClientId,
       ),
-      "import.meta.env.VITE_RELAY_OTLP_TRACES_URL": JSON.stringify(configuredRelayTracingUrl),
-      "import.meta.env.VITE_RELAY_OTLP_TRACES_DATASET": JSON.stringify(
-        configuredRelayTracingDataset,
-      ),
-      "import.meta.env.VITE_RELAY_OTLP_TRACES_TOKEN": JSON.stringify(configuredRelayTracingToken),
       "import.meta.env.VITE_HOSTED_APP_URL": JSON.stringify(configuredHostedAppUrl ?? ""),
       "import.meta.env.VITE_HOSTED_APP_CHANNEL": JSON.stringify(configuredHostedAppChannel),
       "import.meta.env.T3CODE_DESKTOP_UPDATE_REPOSITORY": JSON.stringify(

@@ -99,6 +99,14 @@ Enable **Settings → Labs → Guest links** and T3 Connect on the online host. 
 
 ## Mobile notifications
 
-Sign in to Connect on the phone and each host. Direct pairing alone doesn't deliver push alerts. Enable **Settings → Sharing & access → Publish agent activity** on each host (shares titles, models and status with the relay) and **Settings → Notifications → Device Notifications** on the phone.
+Enable **Settings → Notifications → Device Notifications** on the phone. Completion alerts wait for queued turns, and empty completions stay quiet.
 
-Ordinary alerts are muted in the foreground. Android needs Google Play services. Reopen after a force-stop and check system **Agent alerts**. Enable **Live Activity Updates** on iOS, **Agent Live Updates** on Android 16+ or **Ongoing Agent Activity** on older Android.
+iOS, and **FCM / microG** on Android, deliver through Connect. Sign in on the phone and each host, then enable **Settings → Sharing & access → Publish agent activity** on each host (shares titles, models and status with the relay). Direct pairing alone isn't enough.
+
+On Android, choose **Settings → Notifications → Notification delivery**. **Local** and **UnifiedPush** work without Connect or Google services.
+
+- **Local** uses the app's own connection. Turn on **Background connection** to keep getting alerts after switching apps. It shows an ongoing notification and stops when you swipe T3 Code away.
+- **UnifiedPush** sends encrypted alerts through a distributor such as [ntfy](https://unifiedpush.org/users/distributors/). Set up the distributor first, then choose it in T3 Code. Settings shows which hosts are registered and which need an update.
+- **FCM / microG** needs Google Play services or microG and a build with Firebase credentials. This fork's Android builds have none.
+
+Ordinary alerts are muted in the foreground. Local and UnifiedPush mute only the thread on screen. After force-stopping T3 Code or its distributor, reopen it and check system **Agent alerts**. Enable **Live Activity Updates** on iOS, **Agent Live Updates** on Android 16+ or **Ongoing Agent Activity** on older Android.

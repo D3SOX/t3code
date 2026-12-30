@@ -161,6 +161,16 @@ function LocalSettingsRouteScreen() {
       connections={[
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
+        ...(Platform.OS === "android"
+          ? [
+              {
+                id: "SettingsNotifications",
+                icon: "bell.badge",
+                label: gt`Notifications`,
+                target: "SettingsNotifications",
+              } as const,
+            ]
+          : []),
       ]}
     />
   );
@@ -314,16 +324,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
     },
     {
       rows: [
-        {
-          ...serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
-          terms:
-            selectedProjectKey === null &&
-            selectedTargets.some(
-              (target) => target.serverConfig.environment.capabilities.agentFeedback,
-            )
-              ? [msg({ context: "settings search keyword" })`agent feedback`]
-              : [],
-        },
+        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
         {
           ...page("SettingsLabs", "flask", gt`Labs`),
           terms: showsHiddenSettings ? [msg("Fold background updates")] : [],

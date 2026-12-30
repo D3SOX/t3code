@@ -23,7 +23,6 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Context from "effect/Context";
-import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -32,12 +31,6 @@ import * as SqlError from "effect/sql/SqlError";
 
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
-import {
-  ProviderTurnAnalytics,
-  type ProviderTurnAnalyticsContext,
-} from "../telemetry/ProviderUsageAnalytics.ts";
-import { TOOL_COUNT_FIELDS, type ToolCountField } from "../telemetry/eventProjection.ts";
-import { countToolNames, toolNameKey } from "../telemetry/toolNames.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import { UsageLimitResetFallback } from "../usage/UsageLimitSources.ts";
@@ -230,7 +223,6 @@ export interface ProviderEventIngestInput {
   readonly event: ProviderAdapter.ProviderAdapterEvent;
   /** When the event arrived, for a write that a storage outage may hold until later. */
   readonly observedAt?: DateTime.Utc;
-  readonly analyticsContext?: ProviderTurnAnalyticsContext;
 }
 
 export interface ProviderEventIngestorV2Shape {
@@ -304,25 +296,12 @@ export const layer: Layer.Layer<
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
-    const analytics = yield* ProviderTurnAnalytics;
     const agentScope = yield* AgentScope;
     const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const usageLimitResets = yield* UsageLimitResetFallback;
     const scope = yield* Effect.scope;
-    const completedTurnAnalytics = new Set<string>();
     // Events built here pass the domain schema; events assembled elsewhere (rewind retirements) do not.
     const decodedEvents = new WeakSet<OrchestrationV2DomainEvent>();
-    // When each open provider turn first produced reasoning, a plan or text, for `ttftMs`.
-    const firstOutputAt = new Map<string, number>();
-    // The tool call items each open provider turn made, by item id, for the Full tool counts.
-    // A generic tool call also keeps the key its name is counted under.
-    interface CountedTool {
-      readonly field: ToolCountField;
-      readonly name?: string;
-    }
-    const toolItems = new Map<string, Map<string, CountedTool>>();
-    const MAX_COUNTED_TOOL_ITEMS = 10_000;
-
     const makeDomainEvent =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
       Effect.fnUntraced(function* (
@@ -835,48 +814,41 @@ export const layer: Layer.Layer<
                 }),
               ];
             case "turn_item.updated": {
-              const { type, providerTurnId } = input.event.turnItem;
-              const outputKey = `${input.providerInstanceId}:${providerTurnId}`;
-              // A late update of a turn already reported must not start its entries again.
-              const open = providerTurnId != null && !completedTurnAnalytics.has(outputKey);
+              let item = input.event.turnItem;
               if (
-                open &&
-                (type === "assistant_message" ||
-                  type === "reasoning" ||
-                  type === "proposed_plan") &&
-                !firstOutputAt.has(outputKey)
+                input.event.sessionScoped === true &&
+                item.type === "command_execution" &&
+                item.providerThreadId !== null &&
+                item.nativeItemRef?.strength === "strong" &&
+                item.nativeItemRef.nativeId !== null
               ) {
-                firstOutputAt.set(outputKey, yield* Clock.currentTimeMillis);
-                if (firstOutputAt.size > 4096) {
-                  firstOutputAt.delete(firstOutputAt.keys().next().value!);
+                const previous = yield* projections.getCommandByNativeRef({
+                  threadId: item.threadId,
+                  providerThreadId: item.providerThreadId,
+                  nativeId: item.nativeItemRef.nativeId,
+                });
+                if (previous !== null) {
+                  item = {
+                    ...item,
+                    id: previous.id,
+                    runId: previous.runId,
+                    nodeId: previous.nodeId,
+                    providerTurnId: previous.providerTurnId,
+                    parentItemId: previous.parentItemId,
+                    ordinal: previous.ordinal,
+                    startedAt: previous.startedAt,
+                  };
                 }
-              }
-              if (open && Object.hasOwn(TOOL_COUNT_FIELDS, type)) {
-                const items = toolItems.get(outputKey) ?? new Map<string, CountedTool>();
-                const { turnItem } = input.event;
-                // Each update of an item arrives here, so the count is by item id, up to a cap.
-                if (items.size < MAX_COUNTED_TOOL_ITEMS || items.has(turnItem.id)) {
-                  items.set(turnItem.id, {
-                    field: TOOL_COUNT_FIELDS[type as keyof typeof TOOL_COUNT_FIELDS],
-                    ...(turnItem.type === "dynamic_tool"
-                      ? { name: toolNameKey(turnItem.toolName) }
-                      : {}),
-                  });
-                }
-                toolItems.set(outputKey, items);
-                if (toolItems.size > 4096) toolItems.delete(toolItems.keys().next().value!);
               }
               return [
                 yield* makeDomainEvent(input, {
                   type: "turn-item.updated",
-                  threadId: input.event.turnItem.threadId,
+                  threadId: item.threadId,
                   payload: capToolItemForStorage(
-                    boundFileChangeForStorage(
-                      stripUnservedToolOutputImageBytes(input.event.turnItem),
-                    ),
+                    boundFileChangeForStorage(stripUnservedToolOutputImageBytes(item)),
                   ),
-                  runId: input.event.turnItem.runId,
-                  nodeId: input.event.turnItem.nodeId,
+                  runId: item.runId,
+                  nodeId: item.nodeId,
                 }),
               ];
             }
@@ -923,9 +895,11 @@ export const layer: Layer.Layer<
                 threadId: input.event.threadId,
                 itemId: idAllocator.derive.userTurnItem({ messageId: input.event.messageId }),
               });
+              const withdrawn = input.event.status === "withdrawn";
               // A delegated result the provider dropped unread is still owed when the run ends.
-              const status =
-                input.event.status === "cancelled" && item !== null && isDelegatedResultItem(item)
+              const status = withdrawn
+                ? "cancelled"
+                : input.event.status === "cancelled" && item !== null && isDelegatedResultItem(item)
                   ? "pending"
                   : input.event.status;
               // A steered delegated completion or notification is shown as a notification item.
@@ -947,6 +921,8 @@ export const layer: Layer.Layer<
                   payload: {
                     ...item,
                     status,
+                    // Its text went back to the composer, so the timeline hides it.
+                    ...(withdrawn ? { withdrawn: true as const } : {}),
                     completedAt: status === "pending" ? null : occurredAt,
                     updatedAt: occurredAt,
                   },
@@ -1203,58 +1179,6 @@ export const layer: Layer.Layer<
                           }),
                       ),
                     ),
-              ),
-              Effect.tap((storedEvents) =>
-                Effect.gen(function* () {
-                  if (
-                    input.event.type !== "provider_turn.updated" &&
-                    input.event.type !== "turn.terminal"
-                  )
-                    return;
-                  let providerTurn: OrchestrationV2ProviderTurn | undefined;
-                  for (const { event } of storedEvents) {
-                    if (
-                      event.type === "provider-turn.updated" &&
-                      isEndedProviderTurn(event.payload.status)
-                    )
-                      providerTurn = event.payload;
-                  }
-                  if (providerTurn === undefined) return;
-                  const key = `${input.providerInstanceId}:${providerTurn.id}`;
-                  if (completedTurnAnalytics.has(key)) return;
-                  completedTurnAnalytics.add(key);
-                  if (completedTurnAnalytics.size > 4096) {
-                    const oldest = completedTurnAnalytics.values().next().value;
-                    if (oldest !== undefined) completedTurnAnalytics.delete(oldest);
-                  }
-                  const outputAt = firstOutputAt.get(key);
-                  firstOutputAt.delete(key);
-                  const counted = [...(toolItems.get(key)?.values() ?? [])];
-                  const toolCounts: Partial<Record<ToolCountField, number>> = {};
-                  for (const { field } of counted) {
-                    toolCounts[field] = (toolCounts[field] ?? 0) + 1;
-                  }
-                  toolItems.delete(key);
-                  yield* analytics.turnCompleted({
-                    driver: input.event.driver,
-                    providerTurn,
-                    toolCounts,
-                    toolNameCounts: countToolNames(
-                      counted.flatMap(({ name }) => (name === undefined ? [] : [name])),
-                    ),
-                    ...(outputAt === undefined || providerTurn.startedAt === null
-                      ? {}
-                      : {
-                          ttftMs: Math.max(
-                            0,
-                            outputAt - DateTime.toEpochMillis(providerTurn.startedAt),
-                          ),
-                        }),
-                    ...(input.analyticsContext === undefined
-                      ? {}
-                      : { context: input.analyticsContext }),
-                  });
-                }),
               ),
               (effect) =>
                 input.event.type === "app_thread.created"

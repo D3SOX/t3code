@@ -2,7 +2,7 @@
 
 ## Attach files
 
-Drag, paste or pick up to 100 files. Mobile also accepts shares from other apps. Uploads start immediately on the thread's machine. Wait for them to finish before sending or reloading.
+Drag, paste or pick up to 100 files. Mobile also accepts shares from other apps. Uploads start immediately on the thread's machine. You can send while uploads or an earlier send are still running. Messages wait on this client and go out in order, so keep it open.
 
 - Images allow 10 MiB each and 80 MiB total. Other files allow 50 MiB each, up to 2 GiB on web and desktop for local or direct LAN/Tailscale connections. Provider limits still apply. Most agents get a video path. [Antigravity](./providers-antigravity.md#skills-and-attachments) can send video to Gemini.
 - On local desktop, **Folder…** gives the agent a path without uploading.
@@ -19,9 +19,15 @@ Open a file chip to preview. **Unlock** uses the password on your device. Save a
 
 ## Send while the agent is working
 
-Choose **Settings → Chat → Follow-up behavior → Queue** for the next turn or **Steer** to change the current one where supported. For the opposite action, press `Cmd/Ctrl+Enter` (add Shift if that's your send shortcut) or long-press Send on mobile.
+Choose **Settings → Chat → Follow-up behavior**:
 
-Find queued messages below the conversation or above the mobile composer. **Edit** preserves your draft. **Remove** cancels. **Send now** steers immediately, except for slash commands that must wait. On web and desktop, `Option/Alt+Up` at the start of the draft edits the newest queued message.
+- **Queue after next tool call** (default) steers your message into the running turn once the next tool call completes. If the agent finishes first or can't steer, it starts a new turn. The host must run this fork's server.
+- **Queue** waits for the turn to end.
+- **Steer** changes the current turn right away where supported.
+
+Press `Cmd/Ctrl+Enter` (add Shift if that's your send shortcut) or long-press Send on mobile for the other timing: after the next tool call if your default is **Queue**, otherwise after the turn.
+
+Find queued messages and their image thumbnails above the composer. **Edit** preserves your draft. **Remove** cancels. **Send now** steers immediately, except for slash commands that must wait. Drag a row by its handle or use the handle's arrow keys to reorder. Each row can switch between after the turn and after the next tool call. On web and desktop, `Cmd/Ctrl+Shift+Enter` sends the first queued message and leaves your draft alone. If that's also your alternate timing shortcut, move focus outside the composer first. `Option/Alt+Up` at the start of the draft edits the newest queued message.
 
 After a stop or restart, choose **Resume** in an empty composer to release paused messages. Mobile queues offline and resumes uploads on reconnect.
 
@@ -62,7 +68,7 @@ When switching providers or resuming a fork without native history, repeat essen
 
 ## Activity log
 
-Expand a step to inspect commands and output or **Open diff**. Under **Settings → Chat → Tool calls in chat** (**Appearance** on mobile), hide successful calls or select **Zen** to hide intermediate messages too. Approvals, questions and errors remain visible.
+Expand a step to inspect commands and output or **Open diff**. Under **Settings → Chat → Tool calls in chat** (**Appearance** on mobile), hide successful calls, keep **Only viewed images** or select **Zen** to hide intermediate messages too. Approvals, questions and errors remain visible.
 
 On web and desktop, **Settings → Chat → Screen reader announcements** reads progress. **Screen reader window title** exposes thread and project names on shared screens.
 

@@ -29,7 +29,6 @@ const layerHistory = Layer.succeed(DesktopRendererHistory.DesktopRendererHistory
   register: () => Effect.void,
   recordMetrics: () => Effect.void,
   shutdown: Effect.void,
-  mainRendererGone: Stream.empty,
 });
 
 function layerElectronApp(
@@ -159,7 +158,6 @@ describe("DesktopTelemetryPublisher", () => {
                 installIntoProcess: Effect.succeed(true),
                 awaitDiscovery: Effect.succeed(true),
                 awaitUserShellDiscovery: Effect.succeed(true),
-                discoveryFinished: Effect.succeed(true),
                 updates: Stream.make({
                   version: 1,
                   type: "shellEnvironment",

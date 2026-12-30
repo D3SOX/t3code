@@ -35,9 +35,12 @@ const mocks = vi.hoisted(() => ({
   writeText: vi.fn(),
   serverConfig: vi.fn(),
   openScratch: vi.fn(),
+  savePreferences: vi.fn(async () => ({ _tag: "Success", value: {} })),
+  saveMobilePreferencesCommand: { label: "mobile:preferences:save" },
   prepareTriage: vi.fn(),
   repositoryChoices: vi.fn(),
   refreshRepositoryChoices: vi.fn(),
+  rememberedRepositories: vi.fn(),
   appActive: new Set<() => void>(),
 }));
 vi.mock("../../state/atom-registry", () => ({
@@ -72,8 +75,14 @@ vi.mock("../../state/pull-requests", () => ({ composerPullRequests: {} }));
 vi.mock("../../state/project-grouping", () => ({
   useMobileProjectGroupingSettings: () => ({ sidebarProjectGroupingMode: "none" }),
 }));
+vi.mock("./use-legacy-plan-mode-enabled", () => ({
+  useLegacyPlanModeState: () => ({ enabled: false, loaded: true }),
+}));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.openScratch }));
+vi.mock("../../state/use-atom-command", () => ({
+  useAtomCommand: (command: unknown) =>
+    command === mocks.saveMobilePreferencesCommand ? mocks.savePreferences : mocks.openScratch,
+}));
 vi.mock("../triage/usePrepareTriage", () => ({ usePrepareTriage: () => mocks.prepareTriage }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
   useSavedRemoteConnections: () => ({ savedConnectionsById: {} }),
@@ -122,6 +131,10 @@ vi.mock("../../lib/appState", () => ({
 }));
 vi.mock("../../state/use-worktree-repository-choices", () => ({
   useWorktreeRepositoryChoices: () => mocks.repositoryChoices(),
+  useRememberedWorktreeRepositories: () => mocks.rememberedRepositories(),
+}));
+vi.mock("../../state/preferences", () => ({
+  saveMobilePreferences: mocks.saveMobilePreferencesCommand,
 }));
 
 import { scopedProjectKey } from "../../lib/scopedEntities";
@@ -146,6 +159,7 @@ function setup() {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
   vi.clearAllMocks();
+  mocks.rememberedRepositories.mockReturnValue(undefined);
   mocks.appActive.clear();
   mocks.repositoryChoices.mockReturnValue({
     choices: [],
@@ -525,4 +539,33 @@ it("saves the effort chosen in the picker over the previously remembered effort"
     ...selection,
     options,
   });
+});
+
+it("starts a new draft from the project's last repository choice", async () => {
+  using screen = setup();
+  mocks.repositoryChoices.mockReturnValue({
+    choices: ["/a/api", "/a/web"].map((path) => ({ repositoryPath: path, name: path })),
+    tracksGitRepositories: true,
+    refresh: mocks.refreshRepositoryChoices,
+  });
+  await screen.render(true);
+  act(() => screen.current.setWorktreeRepositories(["/a/web"]));
+  const [update] = mocks.savePreferences.mock.lastCall as unknown as [
+    { transform: (current: object) => object },
+  ];
+  expect(update.transform({ worktreeRepositoriesByProject: { other: ["/x"] } })).toEqual({
+    worktreeRepositoriesByProject: {
+      other: ["/x"],
+      [scopedProjectKey(screen.projects[0]!.environmentId, screen.projects[0]!.id)]: ["/a/web"],
+    },
+  });
+
+  // The project has since stopped tracking /a/gone.
+  mocks.rememberedRepositories.mockReturnValue(["/a/web", "/a/gone"]);
+  screen.clearWorkspace(screen.current.draftKey!);
+  expect(screen.current.worktreeRepositorySelection.strategyRepositories).toEqual([
+    { path: "/a/web" },
+  ]);
+  act(() => screen.current.setWorktreeRepositories(["/a/api"]));
+  expect(screen.current.worktreeRepositorySelection.selected).toEqual(["/a/api"]);
 });

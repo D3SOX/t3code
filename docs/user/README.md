@@ -78,5 +78,5 @@ To work from a [phone or browser](./remote-access.md), keep that computer awake.
 - [Usage, pricing and limits](./usage.md)
 - [Diagnostics, power and issue triage](./diagnostics.md)
 - [CLI reference (`t3`)](./cli.md)
-- [Privacy, telemetry and crash reports](./telemetry.md)
+- [Telemetry and OpenTelemetry export](./telemetry.md)
 - [Managed policy](./managed-policy.md)

@@ -82,7 +82,6 @@ export interface SettingsSearchItem {
   readonly deleteOldToolCallsOnly?: boolean;
   /** Listed only while the hidden Labs section shows. */
   readonly hiddenOnly?: boolean;
-  readonly agentFeedbackOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -101,7 +100,6 @@ export interface SettingsSearchAvailability {
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasDeleteOldToolCallsEnvironment?: boolean;
   readonly hiddenSettingsVisible?: boolean;
-  readonly hasAgentFeedbackEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -658,12 +656,14 @@ const SETTINGS_ROWS = [
     to: "/settings/labs",
     scope: "environment-defaults",
     searchTerms: [msg("beta share guest invite link teammate watch t3 connect tunnel")],
+    cloudOnly: true,
   },
   {
     id: "shared-threads",
     title: msg("Shared threads"),
     to: "/settings/access",
     searchTerms: [msg("guest link stop sharing revoke end access")],
+    cloudOnly: true,
   },
   {
     id: "workflows-beta",
@@ -927,6 +927,7 @@ const SETTINGS_ROWS = [
     title: msg("T3 Connect join requests"),
     to: "/settings/general",
     desktopOnly: true,
+    cloudOnly: true,
     searchTerms: [msg("Add machine")],
   },
   {
@@ -934,17 +935,6 @@ const SETTINGS_ROWS = [
     title: msg("In-app notifications"),
     to: "/settings/general",
     searchTerms: [msg("notification toast popup completion input approval failure")],
-  },
-  {
-    id: "telemetry",
-    title: msg("Telemetry"),
-    to: "/settings/general",
-    searchTerms: [
-      msg("Privacy & telemetry"),
-      msg(
-        "privacy analytics usage data tracking opt out diagnostics crash reports off minimal full",
-      ),
-    ],
   },
   {
     id: "language",
@@ -1036,12 +1026,29 @@ const SETTINGS_ROWS = [
     ],
   },
   {
+    id: "start-threads-in-background",
+    title: msg("Start threads in background"),
+    to: "/settings/general",
+    searchTerms: [msg("new thread enter send stay draft foreground")],
+  },
+  {
+    id: "no-project-machine",
+    title: msg("Machine for threads without a project"),
+    to: "/settings/general",
+    searchTerms: [
+      msg("default preferred machine environment no project scratch desktop laptop remote"),
+    ],
+  },
+  {
     id: "follow-up-behavior",
     title: msg("Follow-up behavior"),
     to: "/settings/chat",
     searchTerms: [
       msg("Follow-ups"),
       msg("queue steer running turn send default behavior composer"),
+      msg(
+        "queue follow up steer next tool call after current turn immediately send default composer",
+      ),
     ],
   },
   {
@@ -1226,7 +1233,7 @@ const SETTINGS_ROWS = [
     id: "mobile-app",
     title: msg("Mobile app"),
     to: "/settings/about",
-    searchTerms: [msg("phone tablet iPhone iPad iOS Android App Store Google Play QR")],
+    searchTerms: [msg("phone tablet Android nightly APK Obtainium")],
   },
   {
     id: "welcome-page",
@@ -1270,20 +1277,22 @@ const SETTINGS_ROWS = [
     ],
   },
   {
-    id: "agent-feedback",
-    title: msg("Agent feedback"),
-    to: "/settings/maintenance",
-    scope: "environment-defaults",
-    agentFeedbackOnly: true,
-    searchTerms: [
-      msg("report bug problem t3 team send feedback agents tools automatic when i ask"),
-    ],
-  },
-  {
     id: "open-source-licenses",
     title: msg("Open source licenses"),
     to: "/settings/about",
     searchTerms: [msg("Legal"), msg("Third-party notices")],
+  },
+  {
+    id: "legacy-plan-mode",
+    title: msg("Plan mode (legacy)"),
+    to: "/settings/labs",
+    searchTerms: [msg("build plan composer old")],
+  },
+  {
+    id: "legacy-context-window-indicator",
+    title: msg("Context window indicator (legacy)"),
+    to: "/settings/labs",
+    searchTerms: [msg("composer meter usage tokens circle old")],
   },
   {
     id: "keybindings",
@@ -1510,8 +1519,8 @@ const SETTINGS_ROWS = [
     ],
   },
   {
-    id: "pull-request-links-open-in-app",
-    title: msg("Open pull requests in T3 Code"),
+    id: "pull-request-link-target",
+    title: msg("Open pull requests in"),
     to: "/settings/diffs",
     searchTerms: [
       `pr commit links ${SOURCE_CONTROL_HOST_LABELS} browser external click default pull request view panel`,
@@ -1575,6 +1584,22 @@ const SETTINGS_ROWS = [
     ],
     environmentOnly: true,
     scope: "environment-defaults",
+  },
+  {
+    id: "automatic-thread-titles",
+    title: msg("Automatic thread titles"),
+    to: "/settings/source-control",
+    searchTerms: [msg("disable generate first message rename thread")],
+    environmentOnly: true,
+    scope: "project-defaults",
+  },
+  {
+    id: "automatic-branch-names",
+    title: msg("Automatic branch names"),
+    to: "/settings/source-control",
+    searchTerms: [msg("disable generate rename worktree temporary feature branch")],
+    environmentOnly: true,
+    scope: "project-defaults",
   },
   {
     id: "worktree-branch-naming",
@@ -1918,7 +1943,7 @@ const SETTINGS_SUBSECTIONS = {
     title: msg("Background activity"),
     rows: ["background-activity", "keep-awake-while-agents-work", "git-fetch-interval"],
   },
-  "diagnostics-section": { title: msg("Diagnostics"), rows: ["agent-feedback", "diagnostics"] },
+  "diagnostics-section": { title: msg("Diagnostics"), rows: ["diagnostics"] },
   browser: {
     title: msg("Browsing"),
     rows: [
@@ -2138,7 +2163,6 @@ export function getSettingsSearchTargetScope(targetId: string) {
         title: item.title,
         scope: item.scope ?? SETTINGS_CATEGORY_SCOPES[item.to],
         ...(item.requiresThreadAutoSettlement ? { requiresThreadAutoSettlement: true } : {}),
-        ...(item.agentFeedbackOnly ? { agentFeedbackOnly: true } : {}),
       }
     : null;
 }
@@ -2233,7 +2257,6 @@ export function filterAvailableSettingsSearchItems(
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.deleteOldToolCallsOnly || availability.hasDeleteOldToolCallsEnvironment === true) &&
       (!item.hiddenOnly || availability.hiddenSettingsVisible === true) &&
-      (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
   );

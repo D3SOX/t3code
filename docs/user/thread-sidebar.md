@@ -6,11 +6,11 @@ Choose **New thread** and a project. On web or desktop, Shift-click to use the c
 
 Threads in one checkout share files and a branch. Choose **New worktree** for isolation, or **New thread in this worktree** in the branch toolbar to share one. On web and desktop, Shift-click several models in a new Git thread to give each the same prompt in its own worktree.
 
-Press `Cmd/Ctrl+Enter` to send and open another draft or, from an idle thread, advance to the next thread. Add Shift if that's already your send shortcut.
+On web and desktop, a new thread starts in the background and opens another draft with the same workspace mode and base branch. Turn off **Settings → General → Start threads in background** to open the submitted thread instead. `Cmd/Ctrl+Enter` does the opposite of that setting. From an idle thread it sends and advances to the next thread. Add Shift if that's already your send shortcut.
 
 ### Start without a project
 
-Pick **No project** (`mod+alt+n` on web or desktop). **Turn into project** keeps the scratch folder in place. Use [Git actions](./source-control.md#show-git-actions) → **Initialize Git** for version control. Deleting the thread leaves its folder under `~/.t3/scratch`. Scratch threads aren't available inside a Git-managed T3 data directory.
+Pick **No project** (`mod+alt+n` on web or desktop). It starts on the machine from **Settings → General → New threads → Machine for threads without a project**, which must be connected. Change it in the machine menu before sending. **Turn into project** keeps the scratch folder in place. Use [Git actions](./source-control.md#show-git-actions) → **Initialize Git** for version control. Deleting the thread leaves its folder under `~/.t3/scratch`. Scratch threads aren't available inside a Git-managed T3 data directory.
 
 ## Move or repair a thread
 
@@ -22,7 +22,9 @@ For a missing workspace, restore it and choose **Check again**, **Choose folder*
 
 - Search by title, branch, PR, project or message with `Cmd/Ctrl+K` or mobile thread search. Quote an exact phrase. Missing results? On web or desktop check **Projects → All environments** beside Search. Drag the left window edge to restore a hidden sidebar.
 - **Copy reference** prefers the PR. Use **Copy link** (**Copy thread** on mobile) for the conversation or **Copy other → Thread ID** for scripts.
-- Pin or drag threads to reorder them. On mobile use **Arrange threads**. **Settings → General → Working section** moves busy threads out of Active until they finish or need you. **Boring sidebar (group by project)** disables this and manual thread ordering.
+- Pin or drag threads to reorder them. On mobile use **Arrange threads**. Unpinning asks for confirmation unless you turn that off in **Settings → General**. **Settings → General → Working section** moves busy threads out of Active until they finish or need you. **Boring sidebar (group by project)** disables this and manual thread ordering.
+- Select the **Pinned** or **Active** heading to collapse it. Threads showing **Done** or **Input** and the open thread stay visible.
+- Threads waiting on [watched PRs](./source-control.md#linked-pull-requests-and-watching) have their own **Watching PRs** section, even with Working turned off.
 - Enable **Settings → Labs → Thread groups** on each machine. From the thread menu choose **Add to group**, **Move to group** or **Remove from group** (long-press → **More** on mobile). Use the group menu to start a thread, edit or ungroup. Reopen a settled member to find a fully settled group. Joining an entirely snoozed group can snooze the new member too.
 
 ## Settle, snooze, and archive
@@ -31,7 +33,7 @@ Use the thread menu. On web and desktop, `mod+z` undoes a change while the notic
 
 - **Snooze** until a preset time, **Custom…** or **Indefinitely**. Work continues. Input requests, errors and messages can wake it early. Expand **Snoozed** in the sidebar and choose **Wake thread**. Edit presets in **Settings → Threads → Snooze options**.
 - **Settle** keeps the thread searchable. Reopen from **Settled** or send a message. Idle terminals close and [settle actions](./t3-json.md) can run. Check [worktree cleanup](./project-settings.md#storage-cleanup) before leaving uncommitted work.
-- **Archive** removes it from search and blocks messages, including scheduled tasks. Restore in **Settings → Archive**.
+- **Archive** removes it from search and blocks messages, including scheduled tasks. Restore in **Settings → Archive**, where web and desktop can search by title, branch, project or environment.
 
 On web and desktop, drag from **Settle**, **Un-settle** or **Wake** across several rows. Press `Esc` to cancel.
 
@@ -39,7 +41,7 @@ On web and desktop, drag from **Settle**, **Un-settle** or **Wake** across sever
 
 ## Link a pull request
 
-Open PRs matching the branch link automatically. Right-click a PR link on web or desktop to link or unlink it. By default, seven idle days or a merged or closed PR can settle a thread. Other open linked PRs prevent PR-based settlement. Active work and pending input block automatic settlement.
+Open PRs matching the branch link automatically. Right-click a PR link on web or desktop to link or unlink it. By default, seven idle days or a merged or closed PR can settle a thread. Other open linked PRs prevent PR-based settlement. Active work, background commands and pending input block automatic settlement. A dev server left running holds the thread until T3 Code stops the idle agent, at most a few hours later.
 
 Change the rules in **Settings → Threads** or choose the thread title → **Auto-settle behavior → Never**. See [PR watching](./source-control.md#linked-pull-requests-and-watching).
 

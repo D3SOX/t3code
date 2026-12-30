@@ -186,6 +186,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`project folders`,
     msg({ context: "settings search keyword" })`new threads`,
     msg({ context: "settings search keyword" })`last project`,
+    msg({ context: "settings search keyword" })`unpin`,
+    msg({ context: "settings search keyword" })`pin confirmation`,
   ],
   SettingsThreads: [
     msg("Auto-settle"),

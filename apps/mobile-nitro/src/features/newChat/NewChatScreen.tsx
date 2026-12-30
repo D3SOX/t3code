@@ -262,6 +262,10 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     projectId: project?.id ?? null,
     workspaceMode,
     baseBranch,
+    // Resolved, so a repository the project stopped tracking cannot fail the launch.
+    repositories:
+      context.repositorySelection.strategyRepositories?.map((repository) => repository.path) ??
+      null,
   };
   const threadRef = environmentId === null ? null : { environmentId, threadId: draft.threadId };
   const prepareWorktree = () => {
