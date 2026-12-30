@@ -173,8 +173,11 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const requestLog = path.join(root, "requests.jsonl");
   const directories = yield* resolveAntigravityInstanceDirectories(config.stateDir, instanceId);
   const profileDirectory = directories.profile;
+  // Not the host's: a developer's own Antigravity config would leak into the profile.
+  const home = path.join(root, "home");
+  yield* fs.makeDirectory(home);
   // Ends with the vendor CLI folder, so the driver appends nothing whatever the host PATH holds.
-  const instancePath = `${path.join(root, "instance-bin")}:${baseEnv.PATH ?? ""}:${baseEnv.HOME?.trim() || (yield* HostProcess.HomeDirectory)}/.local/bin`;
+  const instancePath = `${path.join(root, "instance-bin")}:${baseEnv.PATH ?? ""}:${home}/.local/bin`;
 
   const agentExecutables = new Set<string>();
   const makeExecutable = Effect.fn("AntigravityDriverTest.makeExecutable")(function* (
@@ -360,6 +363,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     config: { ...AntigravityDriver.defaultConfig(), ...options.config },
     environment: [
       { name: "PATH", value: instancePath },
+      { name: "HOME", value: home },
       { name: "T3_ACP_ANTIGRAVITY", value: "1" },
       { name: "T3_ACP_REQUEST_LOG_PATH", value: requestLog },
       { name: "GEMINI_API_KEY", value: "must-not-be-used" },

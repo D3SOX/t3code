@@ -453,7 +453,7 @@ it.effect("reaches a peer by host name while unseen slow names are held and more
       );
       const pairing = yield* b.auth.issuePairingCredential();
       yield* a.links.link({ url: b.url, pairingCode: pairing.credential, access: "auto" });
-      // More names than may be looked up at once, all of them Box's. Its session uses the first.
+      // More names than may be looked up at once, all of them Box's.
       yield* a.sql`
         UPDATE peer_environment_links
         SET urls_json = ${JSON.stringify([byHostName(b), ...aliases.map((host) => underName(b, host))])}
@@ -465,7 +465,19 @@ it.effect("reaches a peer by host name while unseen slow names are held and more
       const listing = yield* a.links.list.pipe(Effect.forkScoped);
       yield* Deferred.await(stalled);
       // The sleepers hold two of the three slots; the calls to Box queue for the third.
-      expect((yield* probe(a)).caller).toContain("Laptop");
+      // Any of its names may answer first, and the session then resolves that name itself.
+      const session = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          PeerNameLookup.makeFetch((_host, options, callback) =>
+            options.all === true ? callback(null, LOOPBACK) : callback(null, "127.0.0.1", 4),
+          ),
+        ),
+        (made) => Effect.promise(() => made.close()),
+      );
+      const probed = yield* probe(a).pipe(
+        Effect.provideService(FetchHttpClient.Fetch, session.fetch),
+      );
+      expect(probed.caller).toContain("Laptop");
       expect(lookedUp).toEqual(expect.arrayContaining([...aliases, "localhost."]));
       for (const resolve of release) resolve(LOOPBACK);
       const listed = yield* Fiber.join(listing);
@@ -528,10 +540,8 @@ it.effect("resolves a link at its answering address without waiting out a sleepi
       yield* Ref.set(b.asleep, true);
       const first = yield* a.links.resolve(box.environmentId).pipe(Effect.forkScoped);
       yield* Queue.take(b.unanswered);
-      yield* TestClock.adjust(Duration.seconds(3));
+      // The clock never moves: a resolve that waits out the sleeping address never returns.
       expect((yield* Fiber.join(first)).url).toBe(elsewhere);
-
-      // The clock no longer moves: a resolve that probes the sleeping address first never returns.
       expect((yield* a.links.resolve(box.environmentId)).url).toBe(elsewhere);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
