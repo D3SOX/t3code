@@ -1,4 +1,5 @@
 import { resolveThreadConnectionStatus, type EnvironmentThreadShell } from "./models.ts";
+import { hasBackgroundCommand } from "./threadInbox.ts";
 import { hasUnseenPermissionDenial, hasUnseenRunFailure } from "./threadSettled.ts";
 
 export type ThreadListStatus =
@@ -11,6 +12,7 @@ export type ThreadListStatus =
   | "request"
   | "preparing"
   | "working"
+  | "background"
   | "waiting"
   | "failed"
   | "limited"
@@ -43,11 +45,13 @@ export type ThreadListRowStatusInput = ThreadListStatusInput &
   Parameters<typeof hasUnseenPermissionDenial>[0];
 
 export function hasUnseenCompletion(thread: ThreadUnseenCompletionInput): boolean {
+  const quiet = thread.source?.latestRunQuiet === true;
+  // A silent completion, such as a PR-watch update, never marks the thread Done.
+  if (!quiet && thread.latestRun?.completionSilent) return false;
   // A scheduled check that said nothing has no result to mark Done, but the one before it may.
-  const completedAtMs =
-    thread.source?.latestRunQuiet === true
-      ? (thread.source.lastResultAt?.epochMilliseconds ?? NaN)
-      : Date.parse(thread.latestRun?.completedAt ?? "");
+  const completedAtMs = quiet
+    ? (thread.source?.lastResultAt?.epochMilliseconds ?? NaN)
+    : Date.parse(thread.latestRun?.completedAt ?? "");
   if (Number.isNaN(completedAtMs)) return false;
   if (thread.latestRun?.status === "interrupted" || thread.latestRun?.status === "cancelled") {
     return false;
@@ -106,6 +110,7 @@ export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadLi
   if (thread.runtime?.status === "idle") {
     return "waiting";
   }
+  if (hasBackgroundCommand(thread)) return "background";
   if (thread.remoteWorking) return "working";
   if (thread.runtime?.status === "failed") {
     return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
@@ -140,7 +145,12 @@ export function shouldRecedeThreadListRow(input: {
   ) {
     return false;
   }
-  if (input.status === "preparing" || input.status === "working" || input.status === "waiting") {
+  if (
+    input.status === "preparing" ||
+    input.status === "working" ||
+    input.status === "background" ||
+    input.status === "waiting"
+  ) {
     return true;
   }
   if (input.status === "ready" || input.status === "approval") {

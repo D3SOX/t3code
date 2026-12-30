@@ -72,23 +72,24 @@ export const loadedPolicy = Effect.fn("ManagedPolicy.loadedPolicy")(function* (
  */
 export function deniedBy(
   policy: Pick<ManagedPolicy["Service"], "document">,
-  capability: "webhookTasks" | "telemetry" | "previewTunnel" | "worktreeLayoutCommands",
+  capability: "webhookTasks" | "previewTunnel" | "worktreeLayoutCommands",
 ): string | undefined {
   return policy.document?.limits?.[capability] === false ? policy.document.organization : undefined;
 }
 
 /**
  * Settings since removed. A policy that locked one off still applies: links and the MCP gateway
- * become limits, and Simlock pools a locked empty list.
+ * become limits, and Simlock pools a locked empty list. Agent feedback is gone, so its lock is met.
  */
 const withRetiredSettings = (document: ManagedPolicyDocument): ManagedPolicyDocument => {
   const {
     linkedEnvironmentsEnabled: links,
     mcpGatewayEnabled: gateway,
     simlockDeviceHostsEnabled: simlock,
+    agentFeedback: feedback,
     ...settings
   } = document.settings ?? {};
-  if (links === undefined && gateway === undefined && simlock === undefined) return document;
+  if ([links, gateway, simlock, feedback].every((entry) => entry === undefined)) return document;
   const lockedOff = (entry: typeof links) => entry?.locked === true && entry.value === false;
   const limits = {
     ...(lockedOff(links) ? { linkedEnvironments: false } : {}),
@@ -164,7 +165,6 @@ function summarizeLimits(
     maxRuntimeMode,
     clients,
     webhookTasks,
-    telemetry,
     browserCookieImport,
     previewTunnel,
     worktreeLayoutCommands,
@@ -179,7 +179,6 @@ function summarizeLimits(
     ...(clients === undefined ? {} : { clients }),
     ...(connect ? {} : { connect: false }),
     ...(webhookTasks === undefined ? {} : { webhookTasks }),
-    ...(telemetry === undefined ? {} : { telemetry }),
     ...(browserCookieImport === undefined ? {} : { browserCookieImport }),
     ...(previewTunnel === undefined ? {} : { previewTunnel }),
     ...(worktreeLayoutCommands === undefined ? {} : { worktreeLayoutCommands }),

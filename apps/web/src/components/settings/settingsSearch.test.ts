@@ -146,6 +146,15 @@ describe("searchSettings", () => {
     ).toEqual(["network-access", "connections-environment"]);
   });
 
+  it("lists thread confirmations in panel order", () => {
+    expect(searchSettings("confirmation").map((item) => item.id)).toEqual([
+      "unpin-confirmation",
+      "archive-confirmation",
+      "delete-confirmation",
+      "terminal-close-confirmation",
+    ]);
+  });
+
   it("hides settings whose controls are unavailable", () => {
     const available = filterAvailableSettingsSearchItems({
       hasCloudPublicConfig: false,
@@ -159,8 +168,10 @@ describe("searchSettings", () => {
     const gatedIds = new Set<string>([
       "follow-change-request-templates",
       "git-fetch-interval",
+      "guest-links",
       "network-access",
       "publish-agent-activity",
+      "shared-threads",
       "provider-health-check-interval",
       "source-control-writer-model",
       "review-guide-model",
@@ -174,7 +185,6 @@ describe("searchSettings", () => {
       "auto-settle-merged-threads",
       "days-before-auto-settle",
       "linked-environments",
-      "agent-feedback",
       "fold-background-updates",
     ]);
     expect(available.map((item) => item.id).filter((id) => gatedIds.has(id))).toEqual([]);
@@ -190,6 +200,13 @@ describe("searchSettings", () => {
     });
   });
 
+  it("routes where pull requests open to diffs", () => {
+    expect(searchSettings("open pull requests in")[0]).toMatchObject({
+      id: "pull-request-link-target",
+      to: "/settings/diffs",
+    });
+  });
+
   it("opens Labs search results under All environments", () => {
     const labsItems = filterAvailableSettingsSearchItems({
       hasCloudPublicConfig: true,
@@ -202,7 +219,6 @@ describe("searchSettings", () => {
       managedTunnelActive: true,
       hasPeerLinkHost: true,
       hasFastWorktreeCheckoutEnvironment: true,
-      hasAgentFeedbackEnvironment: true,
       hasTextGeneratorsEnvironment: true,
       hasSecretProvidersEnvironment: true,
     }).filter((item) => item.to === "/settings/labs");

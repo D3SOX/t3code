@@ -13,7 +13,6 @@ import { useGT, useMessages } from "gt-react-native";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { usePaneRole } from "../../components/ui/Pane";
 import { ScreenContent } from "../../components/ui/ScreenContent";
-import { RecentSearchList } from "./RecentSearchList";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
@@ -55,7 +54,6 @@ import { NativeScrollViewMarker as ScrollViewMarker } from "../../native/NativeS
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { cn } from "../../lib/cn";
 import {
   ANDROID_READING_MAX_WIDTH,
@@ -105,7 +103,9 @@ import {
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
+  ThreadListSectionDivider,
   ThreadListWorkingShelfHeader,
+  ThreadListWatchingShelfHeader,
 } from "../threads/thread-list-items";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
@@ -163,13 +163,11 @@ interface HomeScreenProps {
   readonly environments: ReadonlyArray<
     HomeListFilterMenuEnvironment & Pick<WorkspaceEnvironment, "connectionState">
   >;
-  readonly searchActive?: boolean;
   readonly searchQuery: string;
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly selectedProjectKey: string | null;
   readonly projectSortOrder: HomeProjectSortOrder;
   readonly projectGroupingMode: SidebarProjectGroupingMode;
-  readonly onSearchQueryChange: (query: string) => void;
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
   readonly onProjectChange: (projectKey: string | null) => void;
   readonly onAddConnection: () => void;
@@ -242,7 +240,6 @@ function createListScrollAnchor() {
 function HomeTopContentSpacer() {
   return <View style={{ height: ANDROID_LIST_TOP_SPACER_HEIGHT }} />;
 }
-
 function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
   const primaryColumn = use(NativePrimaryColumnContext);
   const sidebarSurface = usePaneRole() === "sidebar" && primaryColumn !== null;
@@ -259,12 +256,10 @@ function HomeScrollView(props: ComponentProps<typeof ScrollView>) {
     </ScrollViewMarker>
   );
 }
-
 function renderHomeScrollView(props: ScrollViewProps) {
   // The list passes its content and ref in these props; keep the marker inside the real ScrollView.
   return <HomeScrollView {...props} />;
 }
-
 export function HomeScreen(props: HomeScreenProps) {
   const gt = useGT();
   const rowLayout = useThreadRowLayout();
@@ -333,13 +328,11 @@ export function HomeScreen(props: HomeScreenProps) {
       openSwipeableRef.current = methods;
     }
   };
-
   const handleSwipeableClose = (methods: SwipeableMethods) => {
     if (openSwipeableRef.current === methods) {
       openSwipeableRef.current = null;
     }
   };
-
   const handleScrollBeginDrag = () => {
     openSwipeableRef.current?.close();
   };
@@ -477,6 +470,10 @@ export function HomeScreen(props: HomeScreenProps) {
     setSettledVisibleCount((count) => count + THREAD_LIST_SETTLED_PAGE_COUNT);
   const {
     loaded: shelfPreferencesLoaded,
+    pinnedShelfExpanded,
+    activeShelfExpanded,
+    togglePinnedShelf,
+    toggleActiveShelf,
     settledShelfExpanded,
     snoozedShelfExpanded,
     workingShelfEnabled,
@@ -485,10 +482,12 @@ export function HomeScreen(props: HomeScreenProps) {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
+    watchingShelfExpanded,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
     toggleProjectFolder,
+    toggleWatchingShelf,
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(props.threads);
@@ -575,10 +574,13 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
+    watchingShelfExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
     toggledGroupKeys,
+    pinnedShelfExpanded,
+    activeShelfExpanded,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -789,6 +791,18 @@ export function HomeScreen(props: HomeScreenProps) {
         pane: sidebarSurface ? "sidebar" : "screen",
       });
     }
+    if (item.type === "list-section") {
+      return (
+        <ThreadListSectionDivider
+          label={item.label}
+          count={item.count}
+          expanded={item.expanded}
+          disabled={item.disabled}
+          onToggle={item.label === "Pinned" ? togglePinnedShelf : toggleActiveShelf}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+        />
+      );
+    }
     if (item.type === "list-working-shelf") {
       return (
         <ThreadListWorkingShelfHeader
@@ -796,6 +810,17 @@ export function HomeScreen(props: HomeScreenProps) {
           disabled={item.disabled}
           expanded={item.expanded}
           onToggle={toggleWorkingShelf}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+        />
+      );
+    }
+    if (item.type === "list-watching-shelf") {
+      return (
+        <ThreadListWatchingShelfHeader
+          count={item.count}
+          disabled={item.disabled}
+          expanded={item.expanded}
+          onToggle={toggleWatchingShelf}
           pane={sidebarSurface ? "sidebar" : "screen"}
         />
       );
@@ -980,67 +1005,48 @@ export function HomeScreen(props: HomeScreenProps) {
     />
   );
 
-  const recentSearchesOverlay = (
-    <RecentSearchList
-      active={Boolean(props.searchActive) && !hasSearchQuery}
-      onSelect={props.onSearchQueryChange}
-      surface={sidebarSurface ? "drawer" : "screen"}
-      contentInsetAdjustmentBehavior="never"
-      contentInset={Platform.OS === "ios" ? { top: contentTopInset } : undefined}
-      contentContainerStyle={{
-        paddingTop: 8,
-        paddingBottom: listPaddingBottom,
-        paddingLeft: contentSideInsets?.left ?? 0,
-        paddingRight: contentSideInsets?.right ?? 0,
-      }}
-    />
-  );
-
   if (!hasAnyThreads) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface={sidebarSurface ? "drawer" : "screen"}>
-          <View className="flex-1">
-            <View
-              className={cn(
-                "flex-1 items-center justify-center px-8",
-                Platform.OS !== "android" && contentBackground,
-              )}
-              style={{
-                paddingBottom:
-                  Platform.OS === "ios" ? iosBottomClearance : Math.max(insets.bottom, 24),
-                paddingTop: emptyTopInset,
-                paddingLeft: 32 + (contentSideInsets?.left ?? 0),
-                paddingRight: 32 + (contentSideInsets?.right ?? 0),
-              }}
-            >
-              <View className="w-full max-w-[430px]">
-                <EmptyState
-                  title={emptyState.title}
-                  detail={emptyState.detail}
-                  actionLabel={emptyState.showsAddEnvironment ? gt`Add environment` : undefined}
-                  onAction={emptyState.showsAddEnvironment ? props.onAddConnection : undefined}
-                  action={
-                    Platform.OS === "android" && emptyState.showsAddEnvironment ? (
-                      <FloatingActionButton
-                        label={gt`Add environment`}
-                        icon="plus"
-                        variant="extended"
-                        tone="primary"
-                        onPress={props.onAddConnection}
-                      />
-                    ) : undefined
-                  }
-                  variant="plain"
-                />
-                {emptyState.loading ? (
-                  <View className="mt-4 items-center">
-                    <AppActivityIndicator colorClassName="accent-icon-muted" />
-                  </View>
-                ) : null}
-              </View>
+          <View
+            className={cn(
+              "flex-1 items-center justify-center px-8",
+              Platform.OS !== "android" && contentBackground,
+            )}
+            style={{
+              paddingBottom:
+                Platform.OS === "ios" ? iosBottomClearance : Math.max(insets.bottom, 24),
+              paddingTop: emptyTopInset,
+              paddingLeft: 32 + (contentSideInsets?.left ?? 0),
+              paddingRight: 32 + (contentSideInsets?.right ?? 0),
+            }}
+          >
+            <View className="w-full max-w-[430px]">
+              <EmptyState
+                title={emptyState.title}
+                detail={emptyState.detail}
+                actionLabel={emptyState.showsAddEnvironment ? gt`Add environment` : undefined}
+                onAction={emptyState.showsAddEnvironment ? props.onAddConnection : undefined}
+                action={
+                  Platform.OS === "android" && emptyState.showsAddEnvironment ? (
+                    <FloatingActionButton
+                      label={gt`Add environment`}
+                      icon="plus"
+                      variant="extended"
+                      tone="primary"
+                      onPress={props.onAddConnection}
+                    />
+                  ) : undefined
+                }
+                variant="plain"
+              />
+              {emptyState.loading ? (
+                <View className="mt-4 items-center">
+                  <AppActivityIndicator colorClassName="accent-icon-muted" />
+                </View>
+              ) : null}
             </View>
-            {recentSearchesOverlay}
           </View>
         </ScreenContent>
         {bottomNotice}
@@ -1067,6 +1073,7 @@ export function HomeScreen(props: HomeScreenProps) {
           ).map((scope) => ({
             key: scope.key,
             label: scope.title,
+            project: scope.representative,
           }))}
           selectedEnvironmentId={props.selectedEnvironmentId}
           selectedProjectKey={props.selectedProjectKey}
@@ -1126,21 +1133,17 @@ export function HomeScreen(props: HomeScreenProps) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">
-          <View className="flex-1">
-            <View
-              className="flex-1 items-center justify-center px-4"
-              style={{ paddingBottom: insets.bottom }}
-            >
-              {listEmpty}
-            </View>
-            {recentSearchesOverlay}
+          <View
+            className="flex-1 items-center justify-center px-4"
+            style={{ paddingBottom: insets.bottom }}
+          >
+            {listEmpty}
           </View>
         </ScreenContent>
         {bottomNotice}
       </View>
     );
   }
-
   return (
     <View className={containerClassName}>
       <ScreenContent surface="screen">
@@ -1223,7 +1226,6 @@ export function HomeScreen(props: HomeScreenProps) {
               />
             </GestureDetector>
           </SwipeableScrollGateProvider>
-          {recentSearchesOverlay}
         </View>
       </ScreenContent>
       {bottomNotice}

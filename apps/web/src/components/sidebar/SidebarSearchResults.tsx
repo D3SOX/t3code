@@ -2,13 +2,9 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import { useGT } from "gt-react";
-import { ArrowUpLeftIcon } from "lucide-react";
 import type { ComponentProps, RefObject } from "react";
 import { createStore, useStore } from "zustand";
 
-import { cn } from "~/lib/utils";
-import { textDirection } from "../../textDirection";
-import { SidebarMenuButton } from "../ui/sidebar";
 import { SidebarSearchResultRow } from "./SidebarThreadRow";
 
 type RowProps = ComponentProps<typeof SidebarSearchResultRow>;
@@ -24,75 +20,11 @@ export const createSearchHighlight = () =>
 
 export type SearchHighlight = ReturnType<typeof createSearchHighlight>;
 
-/** The first thread result stands in for a missing highlight; recent searches have none. */
-export const activeSearchResultIndex = (
-  keys: ReadonlyArray<string>,
-  key: string | null,
-  isRecent: boolean,
-) => {
-  const index = key === null ? -1 : keys.indexOf(key);
-  return isRecent ? index : Math.max(0, index);
-};
+/** The first result stands in for a missing highlight. */
+export const activeSearchResultIndex = (keys: ReadonlyArray<string>, key: string | null) =>
+  key === null ? 0 : Math.max(0, keys.indexOf(key));
 
 export const searchResultElementId = (index: number) => `sidebar-thread-search-result-${index}`;
-
-const scrollRecentSearchIntoView = (node: HTMLElement | null) => {
-  node?.scrollIntoView({ block: "nearest" });
-};
-
-export function SidebarRecentSearches(props: {
-  queries: ReadonlyArray<string>;
-  highlight: SearchHighlight;
-  onHighlight: (index: number) => void;
-  onSelect: (query: string) => void;
-}) {
-  const gt = useGT();
-  const activeIndex = useStore(props.highlight, ({ key }) =>
-    activeSearchResultIndex(props.queries, key, true),
-  );
-  const isKeyboard = useStore(props.highlight, (state) => state.isKeyboard);
-  return (
-    <ul
-      id="sidebar-thread-search-results"
-      role="listbox"
-      aria-label={gt`Recent searches`}
-      className="flex flex-col gap-px"
-    >
-      {props.queries.map((query, index) => (
-        <li
-          key={query}
-          role="presentation"
-          className="group/recent-search"
-          ref={index === 0 ? scrollRecentSearchIntoView : undefined}
-        >
-          <SidebarMenuButton
-            type="button"
-            role="option"
-            tabIndex={-1}
-            id={searchResultElementId(index)}
-            aria-selected={activeIndex === index}
-            isActive={activeIndex === index}
-            ref={activeIndex === index && isKeyboard ? scrollRecentSearchIntoView : undefined}
-            onMouseMove={() => props.onHighlight(index)}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() => props.onSelect(query)}
-          >
-            <span className="min-w-0 flex-1 truncate" dir={textDirection(query) ?? "auto"}>
-              {query}
-            </span>
-            <ArrowUpLeftIcon
-              aria-hidden
-              className={cn(
-                "size-3.5 rtl:-scale-x-100",
-                activeIndex !== index && "opacity-60 group-hover/recent-search:opacity-100",
-              )}
-            />
-          </SidebarMenuButton>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 const EMPTY_PROVIDER_ENTRIES: RowProps["providerEntryByInstanceId"] = new Map();
 
@@ -124,7 +56,7 @@ export function SidebarThreadSearchResults({
 }) {
   const gt = useGT();
   const highlight = useStore(props.highlight);
-  const activeIndex = activeSearchResultIndex(props.resultKeys, highlight.key, false);
+  const activeIndex = activeSearchResultIndex(props.resultKeys, highlight.key);
   const scrollIntoView = highlight.scrollIntoView || highlight.key === props.lostHighlightKey;
   return (
     <ul

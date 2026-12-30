@@ -418,6 +418,8 @@ export const OrchestrationV2TurnCapabilities = Schema.Struct({
   activeSteeringAcceptsAttachments: Schema.optional(Schema.Boolean),
   // Only where a steer leaves a running automatic compaction intact; otherwise clients queue.
   activeSteeringDuringCompaction: Schema.optional(Schema.Boolean),
+  // Takes back a steer the agent has not read yet.
+  supportsSteerWithdrawal: Schema.optional(Schema.Boolean),
   supportsSteeringByInterruptRestart: Schema.Boolean,
   supportsQueuedMessages: Schema.Boolean,
   terminalStatusQuality: Schema.Literals(["strong", "weak", "none"]),
@@ -1004,10 +1006,16 @@ export const OrchestrationV2Run = Schema.Struct({
   /** The sender asked for a separate turn; it holds back later auto sends only once it has waited a while. */
   explicitQueue: Schema.optional(Schema.Literal(true)),
   steerWhenReadyRunId: Schema.optional(RunId),
+  /** An open composer edit pauses all queued work until it is saved or cancelled. */
+  queueEditing: Schema.optional(Schema.Boolean),
+  /** The queue head steers the active run after its next completed tool. */
+  queueAfterNextTool: Schema.optional(Schema.Boolean),
   requestedAt: Schema.DateTimeUtc,
   startedAt: Schema.NullOr(Schema.DateTimeUtc),
   completedAt: Schema.NullOr(Schema.DateTimeUtc),
   checkpointId: Schema.NullOr(CheckpointId),
+  /** An empty final response settles the run without Done or completion alerts. */
+  completionSilent: Schema.optional(Schema.Boolean),
   contextHandoffId: Schema.NullOr(ContextHandoffId),
   restartContinuationOfRunId: Schema.optional(RunId),
   manualContinuationOfRunId: Schema.optional(RunId),
@@ -1739,7 +1747,7 @@ const PullRequestWakeSection = Schema.Struct({
 });
 const MonitorPullRequestStamp = Schema.Struct({
   ...ThreadPullRequestKey.fields,
-  watchStartedAt: IsoDateTime,
+  watchStartedAt: Schema.optional(IsoDateTime),
   /** Null when the wake is not about one head, so a newer push does not outdate it. */
   headSha: Schema.NullOr(TrimmedNonEmptyString),
   watchEnded: Schema.optional(Schema.Boolean),
@@ -2286,15 +2294,10 @@ const OrchestrationV2HandoffRequestFields = {
   failure: Schema.optional(Schema.String),
 } as const;
 
-/**
- * A report the user asked the agent to send to the T3 team, shown for approval. Send stores and
- * sends exactly `preview`, with `conversationTrace` as its trace if the user included the
- * conversation. Once answered, the card keeps only what was sent.
- */
+/** Agent feedback is gone from this fork. Threads from before, and upstream servers, still hold its cards. */
 const OrchestrationV2FeedbackRequestFields = {
   type: Schema.Literal("feedback_request"),
   preview: AgentFeedbackPreview,
-  /** The preview's trace with message text, sent instead if the user includes the conversation. */
   conversationTrace: Schema.optionalKey(AgentFeedbackTrace),
   feedbackStatus: AgentFeedbackRequestStatus,
 } as const;
@@ -2331,6 +2334,8 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       workflowScript: OrchestrationV2ConversationMessage.fields.workflowScript,
       freshContext: OrchestrationV2Run.fields.freshContext,
       inputIntent: OrchestrationV2UserMessageInputIntent,
+      /** A steer its sender took back unread; hidden from the timeline. */
+      withdrawn: Schema.optional(Schema.Literal(true)),
       text: Schema.String,
       /** Same as the text of message `messageId`. */
       textOmitted: DedupedBodyMarker,
@@ -2880,6 +2885,9 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   handoff: Schema.optional(OrchestrationV2ThreadHandoff),
   movedFrom: Schema.optional(OrchestrationV2MovedFrom),
   latestRunId: Schema.NullOr(RunId),
+  /** Origin message of the latest run, including server-generated PR-watch wakes. */
+  latestRunUserMessageId: Schema.optional(Schema.NullOr(MessageId)),
+  latestRunCompletionSilent: Schema.optional(Schema.Boolean),
   latestRunRequestedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunStartedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunCompletedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2993,6 +3001,8 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   handoff: OrchestrationV2ThreadShell.fields.handoff,
   movedFrom: OrchestrationV2ThreadShell.fields.movedFrom,
   latestRunId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.latestRunId),
+  latestRunUserMessageId: OrchestrationV2ThreadShell.fields.latestRunUserMessageId,
+  latestRunCompletionSilent: OrchestrationV2ThreadShell.fields.latestRunCompletionSilent,
   latestRunRequestedAt: OrchestrationV2ThreadShell.fields.latestRunRequestedAt,
   latestRunStartedAt: OrchestrationV2ThreadShell.fields.latestRunStartedAt,
   latestRunCompletedAt: OrchestrationV2ThreadShell.fields.latestRunCompletedAt,
@@ -4084,7 +4094,10 @@ export const OrchestrationV2Command = Schema.Union([
       }),
       Schema.Struct({ type: Schema.Literal("steer_active"), targetRunId: RunId }),
       Schema.Struct({ type: Schema.Literal("restart_active"), targetRunId: RunId }),
-      Schema.Struct({ type: Schema.Literal("queue_after_active") }),
+      Schema.Struct({
+        type: Schema.Literal("queue_after_active"),
+        afterNextTool: Schema.optional(Schema.Boolean),
+      }),
       Schema.Struct({ type: Schema.Literal("start_immediately") }),
     ]),
   }),
@@ -4141,6 +4154,7 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     queuedRunId: RunId,
+    afterNextTool: Schema.optional(Schema.Boolean),
     targetRunId: RunId,
     /** A scheduled task's own promotion: refused unless it steers the turn as is. */
     unattended: Schema.optional(Schema.Boolean),
@@ -4172,6 +4186,8 @@ export const OrchestrationV2Command = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("queued-run.edit"),
     modelSelection: Schema.optional(ModelSelection),
+    /** Present = begin/cancel editing without replacing the message; absent = save. */
+    editing: Schema.optional(Schema.Boolean),
     context: Schema.optional(OrchestrationMessageContext),
     commandId: CommandId,
     threadId: ThreadId,
@@ -4549,18 +4565,6 @@ const OrchestrationV2InternalCommand = Schema.Union([
     fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
     secretStatus: OrchestrationV2SecretRequestStatus,
   }),
-  /** Internal so no client can mark a report sent without it being stored and sent. */
-  Schema.Struct({
-    type: Schema.Literal("feedback_request.record"),
-    commandId: CommandId,
-    threadId: ThreadId,
-    runId: RunId,
-    nodeId: NodeId,
-    turnItemId: TurnItemId,
-    preview: AgentFeedbackPreview,
-    conversationTrace: Schema.optionalKey(AgentFeedbackTrace),
-    feedbackStatus: AgentFeedbackRequestStatus,
-  }),
   /** Internal so no client can mark a move accepted without the move starting. */
   Schema.Struct({
     type: Schema.Literal("handoff_request.record"),
@@ -4635,6 +4639,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
   stopWorkflow: "orchestration.stopWorkflow",
+  withdrawSteer: "orchestration.withdrawSteer",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
   launchThread: "orchestration.launchThread",
@@ -5186,6 +5191,35 @@ export const OrchestrationV2StopWorkflowInput = Schema.Struct({
 });
 export type OrchestrationV2StopWorkflowInput = typeof OrchestrationV2StopWorkflowInput.Type;
 
+export const OrchestrationV2WithdrawSteerInput = Schema.Struct({
+  threadId: ThreadId,
+  messageId: MessageId,
+});
+export type OrchestrationV2WithdrawSteerInput = typeof OrchestrationV2WithdrawSteerInput.Type;
+
+export class OrchestrationV2WithdrawSteerError extends Schema.TaggedError<OrchestrationV2WithdrawSteerError>()(
+  "OrchestrationV2WithdrawSteerError",
+  {
+    threadId: ThreadId,
+    messageId: MessageId,
+    reason: Schema.Literals(["already-read", "unsupported", "unavailable", "withdraw-failed"]),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    switch (this.reason) {
+      case "already-read":
+        return "The agent already read this steer.";
+      case "unsupported":
+        return "This provider cannot take back a steer.";
+      case "unavailable":
+        return "This steer has no live provider session.";
+      case "withdraw-failed":
+        return "Failed to take back the steer.";
+    }
+  }
+}
+
 export class OrchestrationV2StopWorkflowError extends Schema.TaggedError<OrchestrationV2StopWorkflowError>()(
   "OrchestrationV2StopWorkflowError",
   {
@@ -5502,6 +5536,10 @@ export const OrchestrationV2RpcSchemas = {
   },
   stopWorkflow: {
     input: OrchestrationV2StopWorkflowInput,
+    output: Schema.Void,
+  },
+  withdrawSteer: {
+    input: OrchestrationV2WithdrawSteerInput,
     output: Schema.Void,
   },
   forceStopThread: {

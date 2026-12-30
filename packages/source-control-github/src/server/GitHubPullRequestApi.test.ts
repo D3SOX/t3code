@@ -3710,6 +3710,8 @@ layer("GitHubPullRequestApi.layer", (it) => {
       const nodes = [
         checkRun({ name: "Test", conclusion: "SUCCESS", isRequired: true }),
         checkRun({ name: "Test Server ${{ matrix.shard }}", conclusion: "SKIPPED" }),
+        // Another app's check of the same name does not satisfy the required one.
+        checkRun({ name: "Test Server 1", conclusion: "SUCCESS", isRequired: false }),
       ];
       const answer = coreResponse({
         baseRef: {
@@ -3749,7 +3751,8 @@ layer("GitHubPullRequestApi.layer", (it) => {
       mockedExecute.mockReturnValue(Effect.succeed(output(encodeJson(answer))));
       const reported = yield* cli.getPullRequestChecks(pullRequestInput);
       expect(reported?.checks.filter((check) => check.status === "pending")).toEqual([]);
-      expect(reported?.checks).toHaveLength(nodes.length);
+      // The required run replaces the other app's check of the same name.
+      expect(reported?.checks).toHaveLength(nodes.length - 1);
     }),
   );
 
@@ -4011,6 +4014,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
           comments: { totalCount: 0, nodes: [] },
           reviews: { totalCount: 0, nodes: [] },
           reviewThreads: { totalCount: 0 },
+          reactionGroups: null,
           mergeQueueRemovals: { filteredCount: 0 },
           commits: { nodes: [{ commit: { statusCheckRollup: { contexts } } }] },
         }).data.repository;

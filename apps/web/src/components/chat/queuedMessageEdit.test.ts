@@ -32,6 +32,7 @@ import {
   hydrateQueuedEditContext,
   prepareQueuedEditAttachments,
   recoverQueuedMessageEdit,
+  restoreQueuedMessage,
 } from "./queuedMessageEdit";
 
 const environmentId = EnvironmentId.make("remote-environment");
@@ -108,6 +109,22 @@ describe("queued message file edits", () => {
     useComposerDraftStore.setState({ draftsByThreadKey: {}, draftThreadsByThreadKey: {} });
     cancelPreparingComposerImages(composerTargetKey(editTarget));
     cancelPreparingComposerImages(composerTargetKey(threadTarget));
+  });
+
+  it("returns a removed message and its attachments to the composer alongside an existing draft", () => {
+    const store = useComposerDraftStore.getState();
+    store.setPrompt(threadTarget, "Current draft");
+    expect(
+      restoreQueuedMessage({
+        threadId: threadTarget.threadId,
+        target: threadTarget,
+        text: "Queued message",
+        images: [image],
+        files: [file],
+      }),
+    ).toBe("Current draft\n\nQueued message");
+    expect(store.getComposerDraft(threadTarget)?.images).toEqual([image]);
+    expect(store.getComposerDraft(threadTarget)?.files).toEqual([file]);
   });
 
   it.each([{ images: [image], label: "mixed" }])(

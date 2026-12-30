@@ -46,12 +46,11 @@ import {
   workEntryFileAction,
   workEntryFileLabel,
   resolveWorkEntryToolPresentation,
+  workEntryViewedImagePath,
   summarizeToolGroup,
   toolGroupSummaryKind,
   latestRunningWork,
-  workEntriesViewedImages,
   type ToolGroupSummaryKind,
-  type ViewedImage,
   type WorkLogPresentationEntry,
   type WorkLogToolLifecycleStatus,
   workEntryHiddenByToolCallVisibility,
@@ -286,6 +285,14 @@ type ThreadFeedEntryContent =
       readonly activities: ReadonlyArray<ThreadFeedActivity>;
     }
   | {
+      readonly type: "viewed-image";
+      readonly id: string;
+      readonly createdAt: string;
+      readonly runId: RunId | null;
+      readonly imagePath: string;
+      readonly activity: ThreadFeedActivity;
+    }
+  | {
       readonly type: "work-toggle";
       readonly id: string;
       readonly createdAt: string;
@@ -305,14 +312,6 @@ type ThreadFeedEntryContent =
       readonly shimmer: boolean;
       readonly thought?: string;
       readonly streamingThoughtItemId?: TurnItemId;
-    }
-  | {
-      /** Images the agent opened in the tool group above, kept visible while the group is collapsed. */
-      readonly type: "viewed-images";
-      readonly id: string;
-      readonly createdAt: string;
-      readonly runId: RunId | null;
-      readonly images: ReadonlyArray<ViewedImage>;
     }
   | {
       readonly type: "run-fold";
@@ -460,6 +459,11 @@ const localMessageEntriesCache = new WeakMap<
   Extract<RawThreadFeedEntry, { readonly type: "message" }>
 >();
 const activityGroupsCache = new WeakMap<ThreadFeedActivity, ThreadFeedActivityGroup>();
+const viewedImageRowsCache = new WeakMap<
+  ThreadFeedActivity,
+  Extract<ThreadFeedEntry, { type: "viewed-image" }>
+>();
+
 const presentedActivityGroupsCache = new WeakMap<
   ThreadFeedActivityGroup,
   {
@@ -543,13 +547,6 @@ export function isSecretRequestActivityGroup(entry: ThreadFeedActivityGroup): bo
   );
 }
 
-export function isFeedbackRequestActivityGroup(entry: ThreadFeedActivityGroup): boolean {
-  return (
-    entry.activities.length === 1 &&
-    entry.activities[0]?.projectedItem.item.type === "feedback_request"
-  );
-}
-
 export function isHandoffRequestActivityGroup(entry: ThreadFeedActivityGroup): boolean {
   return (
     entry.activities.length === 1 &&
@@ -605,7 +602,6 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
     item.type === "system_notice" ||
     item.type === "proposed_plan" ||
     item.type === "secret_request" ||
-    item.type === "feedback_request" ||
     item.type === "handoff_request" ||
     item.type === "link_request"
   );
@@ -1352,6 +1348,25 @@ function groupAdjacentActivities(
       continue;
     }
 
+    const imagePath = workEntryViewedImagePath(entry.activity.workEntry);
+    if (imagePath !== null) {
+      flushGroup();
+      let row = viewedImageRowsCache.get(entry.activity);
+      if (!row) {
+        row = {
+          type: "viewed-image",
+          id: entry.id,
+          createdAt: entry.createdAt,
+          runId: entry.runId,
+          imagePath,
+          activity: entry.activity,
+        };
+        viewedImageRowsCache.set(entry.activity, row);
+      }
+      grouped.push(row);
+      continue;
+    }
+
     const isStandaloneActivity =
       entry.activity.workEntry.questionAnswer !== undefined ||
       entry.activity.projectedItem.item.type === "compaction" ||
@@ -2058,10 +2073,7 @@ const supersededReasoningGroups = new WeakMap<ThreadFeedActivityGroup, ThreadFee
 const trailingReasoningGroups = new WeakMap<ThreadFeedActivityGroup, ThreadFeedActivityGroup>();
 
 function settleSupersededReasoning(
-  entry: Exclude<
-    ThreadFeedEntry,
-    { readonly type: "run-fold" | "work-toggle" | "thinking" | "viewed-images" }
-  >,
+  entry: Exclude<ThreadFeedEntry, { readonly type: "run-fold" | "work-toggle" | "thinking" }>,
   tail: boolean,
 ) {
   if (entry.type !== "activity-group") return entry;
@@ -2123,6 +2135,7 @@ function latestRunsEqual(left: ThreadFeedLatestRun | null, right: ThreadFeedLate
 /** Rows a fold leaves in view; the live fold skips them too, so settling keeps its place. */
 function staysOutOfFold(entry: ThreadFeedEntry): boolean {
   return (
+    entry.type === "viewed-image" ||
     entry.type === "html-render" ||
     entry.type === "home-widget" ||
     entry.type === "sent-message" ||
@@ -2567,10 +2580,7 @@ export function deriveThreadFeedPresentation(
   const lastEntryByRun = new Map<RunId, number>();
 
   const retainedFeed: Array<
-    Exclude<
-      ThreadFeedEntry,
-      { readonly type: "run-fold" | "work-toggle" | "thinking" | "viewed-images" }
-    >
+    Exclude<ThreadFeedEntry, { readonly type: "run-fold" | "work-toggle" | "thinking" }>
   > = [];
   const retainedFeedIndices: number[] = [];
   const { toolCallVisibility, revealedMessageId } = display;
@@ -2622,12 +2632,7 @@ export function deriveThreadFeedPresentation(
   }
   for (let index = start; index < feed.length; index += 1) {
     let entry = feed[index]!;
-    if (
-      entry.type === "run-fold" ||
-      entry.type === "work-toggle" ||
-      entry.type === "thinking" ||
-      entry.type === "viewed-images"
-    )
+    if (entry.type === "run-fold" || entry.type === "work-toggle" || entry.type === "thinking")
       continue;
     const runId = feedEntryRunId(entry);
     if (runId !== null) {
@@ -3138,10 +3143,7 @@ function thinkingRow(
 
 function appendPresentedFeedEntry(
   result: ThreadFeedEntry[],
-  entry: Exclude<
-    ThreadFeedEntry,
-    { readonly type: "run-fold" | "work-toggle" | "thinking" | "viewed-images" }
-  >,
+  entry: Exclude<ThreadFeedEntry, { readonly type: "run-fold" | "work-toggle" | "thinking" }>,
   expandedWorkGroupIds: ReadonlySet<string>,
   activeRunId: RunId | null,
   isWorking: boolean,
@@ -3269,16 +3271,6 @@ function appendActivityGroupRows(
       resolve,
       locale,
     );
-    const images = workEntriesViewedImages(groupableRun.map((activity) => activity.workEntry));
-    if (images.length > 0) {
-      result.push({
-        type: "viewed-images",
-        id: `${groupId}:viewed-images`,
-        createdAt: groupableRun[0]!.createdAt,
-        runId: groupableRun[0]!.runId,
-        images,
-      });
-    }
     groupableRun = [];
   };
   for (const activity of activities) {

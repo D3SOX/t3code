@@ -12,13 +12,10 @@ import {
 import { settingSwitch } from "@t3tools/client-runtime/scoped-switch";
 import type { TextSettingKey } from "@t3tools/client-runtime/settings-text";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadEnvMode, WorktreeSubmodules } from "@t3tools/contracts/environment";
-import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import {
   codexMcpToolApprovalKey,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
-  type AgentFeedbackMode,
   type ResponseStreamingMode,
   type ServerSettings,
   type ServerSettingsPatch,
@@ -27,8 +24,6 @@ import {
 import { readEnvironmentScope } from "../../state/session";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { serverEnvironment } from "../../state/server";
 import { useRef, useState } from "react";
 import { Keyboard, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -40,7 +35,6 @@ import {
 import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { DatabaseStorageNotice } from "./components/DatabaseStorageNotice";
-import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { SettingsSection } from "./components/SettingsSection";
 import { ScopedSwitchRow } from "../../components/ui/ScopedSwitchRow";
@@ -65,7 +59,6 @@ import {
   WorktreeCleanupSection,
   WorktreeLocationRow,
 } from "./WorktreeSettings";
-import type { SettingsTarget } from "./settings-environment-filter";
 import { TextSettingRow, TextSettingSheet } from "./TextSetting";
 import { useScopedSettingsTargets } from "./useScopedSettingsTargets";
 import { useSettingsWriter } from "./useSettingsWriter";
@@ -120,6 +113,8 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
   worktrees: [
     "worktreeCleanup",
     "newWorktreesStartFromOrigin",
+    "autoGenerateThreadTitles",
+    "autoGenerateBranchNames",
     "worktreeSubmodules",
     "branchNamingMode",
     "branchNamePrefix",
@@ -929,9 +924,6 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     />
                   </View>
                 </SettingsSection>
-                {!projectSelected ? (
-                  <AgentFeedbackSection targets={selectedTargets} writable={writableEnvironments} />
-                ) : null}
               </>
             ) : null}
           </>
@@ -978,90 +970,6 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         />
       )}
     </SettingsScreen>
-  );
-}
-
-const AGENT_FEEDBACK_CHOICES: ReadonlyArray<{
-  readonly mode: AgentFeedbackMode;
-  readonly label: string;
-  readonly description: string;
-}> = [
-  { mode: "off", label: msg("Off"), description: msg("Agents send no feedback to the T3 team.") },
-  {
-    mode: "on-request",
-    label: msg("When I ask"),
-    description: msg("When you ask, you see a short report and send it if you approve."),
-  },
-  {
-    mode: "auto",
-    label: msg("Automatic"),
-    description: msg("Agents also report T3 Code problems they hit on their own."),
-  },
-];
-
-/** One choice list per connected machine that offers it, since each machine's own setting decides. */
-function AgentFeedbackSection({
-  targets,
-  writable,
-}: {
-  readonly targets: readonly SettingsTarget[];
-  readonly writable: ReadonlySet<EnvironmentId>;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const supported = targets.filter(
-    (environment) => environment.serverConfig.environment.capabilities.agentFeedback === true,
-  );
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    label: "agentFeedback update",
-    reportFailure: true,
-  });
-  if (supported.length === 0) return null;
-  return (
-    <View className="gap-3">
-      {supported.map((environment) => {
-        const policy = environment.serverConfig.managedPolicy;
-        const managed = isManagedSettingPath(policy, "agentFeedback");
-        const mode = environment.serverConfig.settings.agentFeedback.mode;
-        return (
-          <SettingsSection
-            key={environment.environmentId}
-            title={
-              targets.length === 1
-                ? gt`Agent feedback`
-                : gt`Agent feedback · ${{ label: environment.label }}`
-            }
-            {...(managed
-              ? { footer: gt`Managed by ${{ organization: policy?.organization }}.` }
-              : {})}
-          >
-            {AGENT_FEEDBACK_CHOICES.map((choice, index) => (
-              <SettingsChoiceRow
-                key={choice.mode}
-                label={m(choice.label)}
-                description={m(choice.description)}
-                selected={mode === choice.mode}
-                separated={index > 0}
-                disabled={managed || !writable.has(environment.environmentId)}
-                onPress={() =>
-                  void updateSettings({
-                    environmentId: environment.environmentId,
-                    input: { patch: { agentFeedback: { mode: choice.mode } } },
-                  })
-                }
-              />
-            ))}
-          </SettingsSection>
-        );
-      })}
-      <Text className="px-2 text-sm text-foreground-muted">
-        <T>
-          Reports go to the T3 team. A report you ask for is shown to you first in a card, with an
-          outline of recent turns. Turn on Include the conversation there to add the messages of the
-          turns the report is about.
-        </T>
-      </Text>
-    </View>
   );
 }
 

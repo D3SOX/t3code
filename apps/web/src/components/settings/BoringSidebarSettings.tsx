@@ -17,8 +17,10 @@ export function BoringSidebarRow() {
       description={gt`Organize threads into project folders, similar to ${{ claudeCode: "Claude Code" }} and ${{ codex: "Codex" }}.`}
       control={
         <Switch
-          checked={settings.boringSidebarEnabled}
-          onCheckedChange={(checked) => updateSettings({ boringSidebarEnabled: Boolean(checked) })}
+          checked={settings.boringSidebarEnabled || settings.legacySidebarEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ boringSidebarEnabled: Boolean(checked), legacySidebarEnabled: false })
+          }
           aria-label={gt`Boring sidebar (group by project)`}
         />
       }

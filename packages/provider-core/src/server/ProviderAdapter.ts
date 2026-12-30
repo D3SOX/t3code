@@ -43,7 +43,6 @@ import {
   RuntimeMode,
 } from "@t3tools/contracts/providerPolicy";
 import type { ServerProviderAuth } from "@t3tools/contracts/server";
-import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -224,14 +223,17 @@ export const ProviderAdapterEvent = Schema.Union([
     /** Persist recovered activity independently of a run subscription. */
     sessionScoped: Schema.optional(Schema.Boolean),
   }),
-  /** A steer the provider queued stays `pending` until the agent reads it; `cancelled` if dropped unread. */
+  /**
+   * A steer the provider queued stays `pending` until the agent reads it; `cancelled` if dropped
+   * unread, `withdrawn` if the user took it back.
+   */
   Schema.Struct({
     type: Schema.Literal("steer.updated"),
     driver: ProviderDriverKind,
     threadId: ThreadId,
     runId: RunId,
     messageId: MessageId,
-    status: Schema.Literals(["pending", "completed", "cancelled"]),
+    status: Schema.Literals(["pending", "completed", "cancelled", "withdrawn"]),
     /** Acceptance arrived before the provider emitted the reply to the steer. */
     atPromptStart: Schema.optional(Schema.Literal(true)),
   }),
@@ -681,7 +683,6 @@ export interface ProviderAdapterEnsureThreadInput {
 }
 
 export interface ProviderAdapterTurnInput {
-  readonly agentFeedback?: AgentFeedbackMode;
   readonly appThread: OrchestrationV2AppThread;
   readonly threadId: ThreadId;
   readonly runId: RunId;
@@ -1112,6 +1113,11 @@ export interface ProviderAdapterSessionRuntime {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly taskId: string;
   }) => Effect.Effect<void, ProviderAdapterError>;
+  /** Takes back a steer the agent has not read. False when it already did. */
+  readonly withdrawSteer?: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly messageId: MessageId;
+  }) => Effect.Effect<boolean, ProviderAdapterError>;
   /**
    * Marks or unmarks background tasks the agent will resume from, using the ids the agent saw.
    * Ids not running on this provider thread come back unmatched and change nothing. Each mark
@@ -1128,8 +1134,8 @@ export interface ProviderAdapterSessionRuntime {
       readonly matched: ReadonlyArray<string>;
       /**
        * Why nothing matched. `foreground_subagent`: the tasks run and were marked, but stop when the
-       * subagent that owns them ends its turn, so they cannot wake it. The others are for analytics:
-       * whether this session ever listed one of the ids.
+       * subagent that owns them ends its turn, so they cannot wake it. The others say whether this
+       * session ever listed one of the ids.
        */
       readonly unmatchedKind?: "finished" | "never_listed" | "foreground_subagent";
     },

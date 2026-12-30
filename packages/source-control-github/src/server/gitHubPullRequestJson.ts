@@ -834,6 +834,8 @@ function missingRequiredChecks(
     }
   }
   for (const check of reported) {
+    // A same-named check from another app does not satisfy the requirement.
+    if (check.isRequired === false) continue;
     const name = trimmed(check.name) ?? trimmed(check.context);
     if (name !== null) missing.delete(name);
   }
@@ -1288,6 +1290,10 @@ export function toPullRequestWatchFingerprint(
       pr.reviews?.totalCount ?? 0,
       newestEdit(pr.reviews),
       pr.reviewThreads.totalCount,
+      (pr.reactionGroups ?? [])
+        .filter((group) => group.reactors.totalCount > 0)
+        .map((group) => `${group.content}:${group.reactors.totalCount}`)
+        .join(","),
     ].join(" "),
   };
 }

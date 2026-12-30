@@ -204,7 +204,6 @@ function settingsSections(input: {
   readonly accountLabel: string;
   readonly accountLoaded: boolean;
   readonly noServerTargets: boolean;
-  readonly hasAgentFeedback: boolean;
   readonly hiddenSettings: boolean;
   readonly m: MessageResolver;
 }): ReadonlyArray<SettingsListSection> {
@@ -637,9 +636,6 @@ function settingsSections(input: {
             msg({ context: "settings search keyword" })`provider updates`,
             msg({ context: "settings search keyword" })`restart`,
             msg({ context: "settings search keyword" })`manage environments`,
-            ...(input.hasAgentFeedback
-              ? [msg({ context: "settings search keyword" })`agent feedback`]
-              : []),
             msg({ context: "settings search keyword" })`keep awake`,
           ],
           open: serverPage("maintenance"),
@@ -728,7 +724,7 @@ export function SettingsScreen() {
       ? m(msg("Sign in"))
       : (account.email ?? m(msg("Signed in")));
   const environmentCount = catalog.entries.size;
-  const { noServerTargets, hasAgentFeedback } = environmentMenu;
+  const { noServerTargets } = environmentMenu;
   const hiddenSettings = hiddenSettingsVisible(preferences);
   const allSections = useMemo(
     () =>
@@ -738,7 +734,6 @@ export function SettingsScreen() {
         accountLabel,
         accountLoaded,
         noServerTargets,
-        hasAgentFeedback,
         hiddenSettings,
         m,
       }),
@@ -748,7 +743,6 @@ export function SettingsScreen() {
       accountLabel,
       accountLoaded,
       noServerTargets,
-      hasAgentFeedback,
       hiddenSettings,
       m,
     ],

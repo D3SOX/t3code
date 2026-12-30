@@ -1,10 +1,14 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   worktreeRepositoryChoices,
   type WorktreeRepositoryChoice,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
+import { scopedProjectKey } from "../lib/scopedEntities";
 import { filesystemEnvironment } from "./filesystem";
+import { mobilePreferencesAtom } from "./preferences";
 import { useEnvironmentQuery } from "./query";
 
 interface WorktreeRepositoryChoices {
@@ -57,4 +61,16 @@ export function useWorktreeRepositoryChoices(
     tracksGitRepositories: folders.data.folders.some((folder) => folder.state === "git"),
     refresh: folders.refresh,
   };
+}
+
+/** The project's last choice, which a new draft starts from; undefined before the first one. */
+export function useRememberedWorktreeRepositories(
+  project: Pick<EnvironmentProject, "environmentId" | "id"> | null,
+): ReadonlyArray<string> | undefined {
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  return project !== null && AsyncResult.isSuccess(preferences)
+    ? preferences.value.worktreeRepositoriesByProject?.[
+        scopedProjectKey(project.environmentId, project.id)
+      ]
+    : undefined;
 }

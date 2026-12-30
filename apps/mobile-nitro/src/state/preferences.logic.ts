@@ -10,7 +10,6 @@ import {
   PullRequestSavedView,
 } from "@t3tools/client-runtime/pull-request-list";
 import { SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
-import { readSearchQueryHistory } from "@t3tools/client-runtime/search-query-history";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { IssueInvolvement, IssueListSort, IssueListState } from "@t3tools/contracts/issue";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -249,6 +248,8 @@ const NavigationTabSchema = Schema.Literals(NAVIGATION_TAB_ORDER);
 
 const ThreadRowLayoutSchema = Schema.Record(Schema.String, Schema.Array(Schema.String));
 
+const WorktreeRepositoriesByProject = Schema.Record(Schema.String, Schema.Array(Schema.String));
+
 const Preferences = Schema.Struct({
   /** The client `language` setting: a locale code or "system", as apps/mobile saves it. */
   language: Schema.String,
@@ -279,8 +280,6 @@ const Preferences = Schema.Struct({
   composerEnterBehavior: ComposerEnterBehavior,
   projectGroupingMode: SidebarProjectGroupingMode,
   threadListFilters: ThreadListFilters,
-  /** Recent Chats searches, newest first, as apps/mobile saves them. */
-  threadSearchHistory: Schema.Array(Schema.String),
   pullRequestListFilters: PullRequestListPreferences,
   pullRequestMergeMethod: Schema.NullOr(PullRequestMergeMethod),
   pullRequestNewestFirst: Schema.Boolean,
@@ -295,6 +294,8 @@ const Preferences = Schema.Struct({
   hiddenSettingsUnlocked: Schema.Boolean,
   useLastProjectForNewThreads: Schema.Boolean,
   lastThreadProject: Schema.NullOr(ThreadProjectRef),
+  /** Per scoped project key, the repositories last chosen for a new worktree thread. */
+  worktreeRepositoriesByProject: WorktreeRepositoriesByProject,
   /** The model and options last picked for a new chat, which the next one starts on. */
   lastModelSelection: Schema.NullOr(ModelSelection),
   modelOptionMemory: ModelOptionMemory,
@@ -304,8 +305,8 @@ const Preferences = Schema.Struct({
   threadRowLayout: ThreadRowLayoutSchema,
   /** When `threadRowLayout` last changed here or by an agent; only newer agent sets apply. */
   threadRowLayoutSetAt: Schema.String,
-  connectionTracesEnabled: Schema.Boolean,
   threadListWorkingShelfExpanded: Schema.Boolean,
+  threadListWatchingShelfExpanded: Schema.Boolean,
   threadListCollapsedProjectFolders: Schema.Array(Schema.String),
   /** Thread groups collapsed or expanded away from how their section starts. */
   threadListToggledGroups: Schema.Array(Schema.String),
@@ -364,7 +365,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   composerEnterBehavior: "send",
   projectGroupingMode: "repository",
   threadListFilters: { environmentId: null, projectKey: null },
-  threadSearchHistory: [],
   pullRequestListFilters: { environmentId: null, controls: {} },
   pullRequestMergeMethod: null,
   pullRequestNewestFirst: true,
@@ -377,6 +377,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   hiddenSettingsUnlocked: false,
   useLastProjectForNewThreads: true,
   lastThreadProject: null,
+  worktreeRepositoriesByProject: {},
   lastModelSelection: null,
   modelOptionMemory: {},
   navigationTabOrder: [],
@@ -384,8 +385,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   threadSwipes: DEFAULT_THREAD_SWIPES,
   threadRowLayout: {},
   threadRowLayoutSetAt: "",
-  connectionTracesEnabled: true,
   threadListWorkingShelfExpanded: false,
+  threadListWatchingShelfExpanded: false,
   threadListCollapsedProjectFolders: [],
   threadListToggledGroups: [],
   threadListSnoozedShelfExpanded: false,
@@ -538,7 +539,6 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.threadListFilters,
       DEFAULT_PREFERENCES.threadListFilters,
     ),
-    threadSearchHistory: readSearchQueryHistory(record.threadSearchHistory),
     pullRequestListFilters: fieldOr(
       PullRequestListPreferences,
       record.pullRequestListFilters,
@@ -591,6 +591,11 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.lastThreadProject,
       DEFAULT_PREFERENCES.lastThreadProject,
     ),
+    worktreeRepositoriesByProject: fieldOr(
+      WorktreeRepositoriesByProject,
+      record.worktreeRepositoriesByProject,
+      DEFAULT_PREFERENCES.worktreeRepositoriesByProject,
+    ),
     lastModelSelection: nullableFieldOr(
       ModelSelection,
       record.lastModelSelection,
@@ -609,13 +614,13 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.threadRowLayoutSetAt,
       DEFAULT_PREFERENCES.threadRowLayoutSetAt,
     ),
-    connectionTracesEnabled: boolOr(
-      record.connectionTracesEnabled,
-      DEFAULT_PREFERENCES.connectionTracesEnabled,
-    ),
     threadListWorkingShelfExpanded: boolOr(
       record.threadListWorkingShelfExpanded,
       DEFAULT_PREFERENCES.threadListWorkingShelfExpanded,
+    ),
+    threadListWatchingShelfExpanded: boolOr(
+      record.threadListWatchingShelfExpanded,
+      DEFAULT_PREFERENCES.threadListWatchingShelfExpanded,
     ),
     threadListCollapsedProjectFolders: decodeUniqueKeys(
       record.threadListCollapsedProjectFolders,

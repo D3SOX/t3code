@@ -7,7 +7,39 @@ import {
 } from "@t3tools/shared/wrappedReport";
 
 import { BUNDLED_MODEL_MANIFEST } from "../provider/ModelManifest.ts";
-import { listsVendorModels, modelIdCandidates } from "../telemetry/ProviderDimensions.ts";
+
+const DATED_SNAPSHOT = /-\d{8}$/u;
+// Some agents report the model they ran with the effort level appended, as in `gemini-4-neon-low`.
+const EFFORT_SUFFIX = /-(?:minimal|low|medium|high|xhigh|max)$/u;
+
+// Drivers with no bundled catalog, whose model lists come from the vendor. OpenCode, Pi, fx,
+// and ACP agents list the user's own configuration.
+const VENDOR_CATALOG_DRIVERS: ReadonlySet<string> = new Set(["cursor", "grok", "kiro", "muse"]);
+
+// Through a gateway, a cloud deployment or an enterprise tenant the list can hold names their
+// owner chose. A sign-in with no type is unknown, so it is not trusted.
+const SIGNS_IN_TO_VENDOR: Readonly<Record<string, (type: string | undefined) => boolean>> = {
+  antigravity: (type) => type === "oauth-personal" || type === "gemini-api-key",
+  codex: (type) => type === "chatgpt" || type === "apiKey",
+  claudeAgent: (type) => type !== undefined && type !== "bedrock" && type !== "cloudProvider",
+};
+
+// A custom endpoint serves whatever names its owner chose, and so can one that could not be read.
+// The registry keeps earlier models when a probe fails, so only a complete, ready list counts.
+const listsVendorModels = ({ driver, auth, status, modelsIncomplete }: ServerProvider) =>
+  status === "ready" &&
+  modelsIncomplete !== true &&
+  auth.endpoint === undefined &&
+  auth.endpointUnknown !== true &&
+  auth.type !== "customEndpoint" &&
+  (VENDOR_CATALOG_DRIVERS.has(driver) ||
+    (Object.hasOwn(SIGNS_IN_TO_VENDOR, driver) && SIGNS_IN_TO_VENDOR[driver]!(auth.type)));
+
+/** The ids a catalog can list a reported model under: without its vendor, date or effort. */
+export function modelIdCandidates(model: string): ReadonlyArray<string> {
+  const leaf = model.slice(model.lastIndexOf("/") + 1);
+  return [model, leaf, leaf.replace(DATED_SNAPSHOT, ""), leaf.replace(EFFORT_SUFFIX, "")];
+}
 
 interface NamedModel {
   readonly slug: string;

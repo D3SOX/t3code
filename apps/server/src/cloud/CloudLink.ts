@@ -25,7 +25,6 @@ import {
   type RelayManagedEndpointRuntimeConfig,
   RelayOkResponse,
 } from "@t3tools/contracts/relay";
-import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
 import {
   decodeRelayJwt,
   importRelayMintPublicKey,
@@ -119,7 +118,11 @@ import {
   managedEndpointRuntimeConfigsMatch,
   parseManagedEndpointLocalOrigin,
 } from "./linkChecks.ts";
-import { desktopUpdateRestartPending, pendingUpdateHandoffExists } from "./updateHandoff.ts";
+import {
+  desktopUpdateRestartPending,
+  pendingUpdateHandoffExists,
+  serviceRestartPending,
+} from "./updateHandoff.ts";
 
 const CLOUD_MINT_NONCE_PREFIX = "cloud-mint-nonce-";
 const CLOUD_MINT_JTI_PREFIX = "cloud-mint-jti-";
@@ -930,7 +933,6 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       Effect.flatMap(HttpClientResponse.schemaBodyJson(input.schema)),
       Effect.timeout(input.timeout ?? "10 seconds"),
       Effect.mapError(relayRequestError),
-      withRelayClientTracing,
     );
 
   const makeLinkProof = (
@@ -1439,6 +1441,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
     // Update handoffs reuse the tunnel: replacing it adds 1-2 minutes of hostname propagation.
     if (
       (yield* withRuntimeFiles(desktopUpdateRestartPending)) ||
+      (yield* withRuntimeFiles(serviceRestartPending)) ||
       (yield* withRuntimeFiles(pendingUpdateHandoffExists))
     ) {
       yield* Effect.logInfo("Keeping the managed tunnel across the update restart");
@@ -1467,7 +1470,6 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
       Effect.flatMap(filterRelayResponse),
       Effect.flatMap(HttpClientResponse.schemaBodyJson(RelayOkResponse)),
-      withRelayClientTracing,
     );
     // ok:false means concurrent provisioning owns the tunnel; preserve its config.
     if (!response.ok) {

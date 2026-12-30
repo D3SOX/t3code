@@ -155,7 +155,6 @@ export function AppearanceSettingsPanel() {
     "--settings-slider-progress": `${panelAnimationDurationRatio * 100}%`,
     "--settings-slider-fill-offset": `${0.5 - panelAnimationDurationRatio}rem`,
   } as CSSProperties;
-
   return (
     <SettingsPageContainer>
       <SettingsSection {...subsection("appearance")} variant="plain" hideTitle>
@@ -213,7 +212,9 @@ export function AppearanceSettingsPanel() {
                     appearanceContrast >= MIN_APPEARANCE_CONTRAST &&
                     appearanceContrast <= MAX_APPEARANCE_CONTRAST
                   ) {
-                    updateSettings({ appearanceContrast });
+                    updateSettings({
+                      appearanceContrast,
+                    });
                   }
                 }}
                 step={5}
@@ -233,7 +234,9 @@ export function AppearanceSettingsPanel() {
               <SettingResetButton
                 ariaLabel={gt`Reset glass opacity to default`}
                 onClick={() =>
-                  updateSettings({ glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity })
+                  updateSettings({
+                    glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
+                  })
                 }
               />
             ) : null
@@ -259,7 +262,9 @@ export function AppearanceSettingsPanel() {
                     glassOpacity >= MIN_GLASS_OPACITY &&
                     glassOpacity <= MAX_GLASS_OPACITY
                   ) {
-                    updateSettings({ glassOpacity });
+                    updateSettings({
+                      glassOpacity,
+                    });
                   }
                 }}
                 step={5}
@@ -310,7 +315,9 @@ export function AppearanceSettingsPanel() {
                 value={settings.chatWidth}
                 onValueChange={(value) => {
                   if (value === "comfortable" || value === "wide" || value === "full")
-                    updateSettings({ chatWidth: value });
+                    updateSettings({
+                      chatWidth: value,
+                    });
                 }}
               >
                 <SelectTrigger size="sm" className="w-full min-w-0" aria-label={gt`Chat width`}>
@@ -419,7 +426,9 @@ export function AppearanceSettingsPanel() {
             <Switch
               checked={settings.mathRenderingEnabled}
               onCheckedChange={(checked) =>
-                updateSettings({ mathRenderingEnabled: Boolean(checked) })
+                updateSettings({
+                  mathRenderingEnabled: Boolean(checked),
+                })
               }
               aria-label={gt`Render math`}
             />

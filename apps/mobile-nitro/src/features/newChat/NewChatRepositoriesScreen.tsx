@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import { msg } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { type NewChatDraft, newChatDraftAtom, updateNewChat } from "../../state/newChat.ts";
+import { readPreferences, savePreferences } from "../../state/preferences.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -16,19 +18,32 @@ import { useNewChatContext } from "./newChatContext.ts";
 function RepositoriesChecklist(props: { readonly draft: NewChatDraft }) {
   const theme = useTheme();
   const m = useMessages();
-  const { repositoryChoices: choices, repositorySelection: selection } = useNewChatContext(
-    props.draft,
-  );
+  const {
+    project,
+    repositoryChoices: choices,
+    repositorySelection: selection,
+  } = useNewChatContext(props.draft);
   const selected = new Set(selection.selected);
+  const choose = (repositories: ReadonlyArray<string>) => {
+    updateNewChat({ repositories });
+    if (project === null) return;
+    const key = scopedProjectKey({ environmentId: project.environmentId, projectId: project.id });
+    void savePreferences({
+      worktreeRepositoriesByProject: {
+        ...readPreferences().worktreeRepositoriesByProject,
+        [key]: repositories,
+      },
+    });
+  };
   const toggle = (path: string) => {
     if (choices === null) return;
-    updateNewChat({
-      repositories: choices.flatMap((choice) =>
+    choose(
+      choices.flatMap((choice) =>
         (choice.repositoryPath === path) !== selected.has(choice.repositoryPath)
           ? [choice.repositoryPath]
           : [],
       ),
-    });
+    );
   };
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
@@ -54,15 +69,13 @@ function RepositoriesChecklist(props: { readonly draft: NewChatDraft }) {
               label={m(msg("Select all"))}
               compact
               disabled={selected.size === choices.length}
-              onPress={() =>
-                updateNewChat({ repositories: choices.map((choice) => choice.repositoryPath) })
-              }
+              onPress={() => choose(choices.map((choice) => choice.repositoryPath))}
             />
             <Button
               label={m(msg("Select none"))}
               compact
               disabled={!selection.needsChoice && selected.size === 0}
-              onPress={() => updateNewChat({ repositories: [] })}
+              onPress={() => choose([])}
             />
           </View>
           <GroupedSection key="choices">

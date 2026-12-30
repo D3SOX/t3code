@@ -18,6 +18,7 @@ const RPC_AGGREGATES = {
   [ORCHESTRATION_V2_WS_METHODS.getWorkflowScript]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.getNativeChildWork]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: "orchestration",
+  [ORCHESTRATION_V2_WS_METHODS.withdrawSteer]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.forceStopThread]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.getTurnItem]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.getTurnDiff]: "orchestration",
@@ -113,8 +114,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverGetResourceTelemetryHistory]: "server",
   [WS_METHODS.serverRetryResourceTelemetry]: "server",
   [WS_METHODS.serverCheckOtlpEndpoint]: "server",
-  [WS_METHODS.serverSetTelemetryTier]: "server",
-  [WS_METHODS.serverReportClientError]: "server",
   [WS_METHODS.serverListTextGeneratorModels]: "server",
   [WS_METHODS.serverPrepareTriage]: "server",
   [WS_METHODS.serverGetUsageSummary]: "server",
@@ -132,6 +131,9 @@ const RPC_AGGREGATES = {
   [WS_METHODS.workflowsGetDefinition]: "workflows",
   [WS_METHODS.workflowsSaveDefinition]: "workflows",
   [WS_METHODS.workflowsDeleteDefinition]: "workflows",
+  [WS_METHODS.notificationsGetConfig]: "notifications",
+  [WS_METHODS.notificationsSubscribe]: "notifications",
+  [WS_METHODS.notificationsUnsubscribe]: "notifications",
   [WS_METHODS.scheduledTasksSubscribe]: "scheduledTasks",
   [WS_METHODS.homeWidgetsSubscribe]: "homeWidgets",
   [WS_METHODS.homeWidgetsDelete]: "homeWidgets",
@@ -145,7 +147,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.scheduledTasksGetWebhookDelivery]: "scheduledTasks",
   [WS_METHODS.secretsAnswerRequest]: "secrets",
   [WS_METHODS.secretsStorePasted]: "secrets",
-  [WS_METHODS.agentFeedbackAnswerRequest]: "agentFeedback",
   [WS_METHODS.guestShareCreate]: "guest-share",
   [WS_METHODS.guestShareList]: "guest-share",
   [WS_METHODS.cloudGetRelayClientStatus]: "cloud",
@@ -301,9 +302,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeAuthAccess]: "auth",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
-/** Every RPC method name. A method tag outside this set is not a name from the code. */
-export const RPC_METHOD_NAMES: ReadonlySet<string> = new Set(Object.keys(RPC_AGGREGATES));
-
 /** RPCs that stream. Their duration is how long the stream stayed open, not how slow it was. */
 export const STREAMING_RPC_METHODS: ReadonlySet<string> = new Set(
   [...WsRpcGroup.requests.values()]
@@ -331,16 +329,12 @@ export class RpcInstrumentation extends RpcMiddleware.Service<RpcInstrumentation
 const MAX_USER_AGENT_LENGTH = 256;
 
 /** Built once per socket so every call's span names the client that sent it. */
-export const makeRpcInstrumentationLayer = (client: {
-  readonly userAgent: string | undefined;
-  readonly surface: string | undefined;
-}) => {
+export const makeRpcInstrumentationLayer = (client: { readonly userAgent: string | undefined }) => {
   const connectionAttributes = {
     ...DEFAULT_RPC_SPAN_ATTRIBUTES,
     ...(client.userAgent
       ? { "user_agent.original": client.userAgent.slice(0, MAX_USER_AGENT_LENGTH) }
       : {}),
-    ...(client.surface === undefined ? {} : { "t3.client.surface": client.surface }),
   };
   return Layer.succeed(RpcInstrumentation)((effect, { rpc, payload }) => {
     const method = rpc._tag;

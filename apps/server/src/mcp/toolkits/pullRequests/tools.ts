@@ -34,7 +34,6 @@ import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
-import * as ToolFailures from "../../ToolFailures.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as GitManager from "../../../git/GitManager.ts";
@@ -60,6 +59,8 @@ const dependencies = [
 
 const forgeDependencies = [...dependencies, PullRequestService.PullRequestService];
 
+const PR_LINKING_GUIDANCE =
+  "Register PRs created for this thread, PRs implementing this thread's requested changes, and PRs explicitly assigned to this thread for review or monitoring. Link them when creating them or starting that work, including every layer of a stack implementing this task. Do not link PRs touched only for incidental maintenance, such as release-note metadata, labels, cross-references, or coordination updates. Mentioning or modifying a PR alone does not make it relevant to this thread.";
 const guideDependencies = [
   ...dependencies,
   PullRequestReviewGuideService.PullRequestReviewGuideService,
@@ -157,17 +158,6 @@ export class PullRequestGuideFailedError extends Schema.TaggedError<PullRequestG
   }
 }
 
-/** The codes analytics reports for a host's refusal, by the reason the forge layer gave. */
-const FORGE_FAILURE_CODES = {
-  "missing-tool": "PullRequestForgeToolMissing",
-  unauthenticated: "PullRequestForgeUnauthenticated",
-  forbidden: "PullRequestForgeForbidden",
-  "rate-limited": "PullRequestForgeRateLimited",
-  "not-found": "PullRequestForgeNotFound",
-  unreachable: "PullRequestForgeUnreachable",
-  invalid: "PullRequestForgeInvalid",
-} as const satisfies Record<SourceControlFailureReason, string>;
-
 /** Why a call failed on this machine, not at the host: from this toolkit, GitManager, or Git. */
 export const PullRequestLocalFailure = Schema.Union([
   Schema.Literals([
@@ -185,45 +175,6 @@ export const PullRequestLocalFailure = Schema.Union([
 ]);
 export type PullRequestLocalFailure = typeof PullRequestLocalFailure.Type;
 
-/** The codes analytics reports for a call that failed on this machine rather than at the host. */
-const LOCAL_FAILURE_CODES = {
-  "project-unreadable": "PullRequestProjectUnreadable",
-  "several-repositories": "PullRequestSeveralRepositories",
-  "unknown-host": "PullRequestUnknownHost",
-  "push-hooks-declined": "PullRequestPushHooksDeclined",
-  "push-hooks-unconfirmed": "PullRequestPushHooksUnconfirmed",
-  "push-hooks-changing": "PullRequestPushHooksChanging",
-  "push-hooks-unapproved": "PullRequestPushHooksUnapproved",
-  "git-failed": "PullRequestGitFailed",
-  "branch-missing": "PullRequestBranchMissing",
-  "branch-not-checked-out": "PullRequestBranchNotCheckedOut",
-  "worktree-stale": "PullRequestWorktreeStale",
-  "head-moved": "PullRequestHeadMoved",
-  "detached-head": "PullRequestDetachedHead",
-  "head-is-base": "PullRequestHeadIsBase",
-  "not-pushed": "PullRequestNotPushed",
-  "unpushed-commits": "PullRequestUnpushedCommits",
-  "push-failed": "PullRequestPushFailed",
-  "upstream-not-recorded": "PullRequestUpstreamNotRecorded",
-  "push-hooks-unreadable": "PullRequestPushHooksUnreadable",
-  "private-unsupported": "PullRequestPrivateUnsupported",
-  "body-not-written": "PullRequestBodyNotWritten",
-  authentication_failed: "PullRequestGitAuthenticationFailed",
-  branch_already_exists: "PullRequestGitBranchAlreadyExists",
-  branch_checked_out_in_worktree: "PullRequestGitBranchCheckedOutInWorktree",
-  config_locked: "PullRequestGitConfigLocked",
-  host_key_unverified: "PullRequestGitHostKeyUnverified",
-  not_a_repository: "PullRequestGitNotARepository",
-  path_already_exists: "PullRequestGitPathAlreadyExists",
-  push_hook_failed: "PullRequestGitPushHookFailed",
-  push_rejected_by_remote: "PullRequestGitPushRejectedByRemote",
-  push_rejected_non_fast_forward: "PullRequestGitPushRejectedNonFastForward",
-  ref_name_conflict: "PullRequestGitRefNameConflict",
-  ref_not_found: "PullRequestGitRefNotFound",
-  remote_unreachable: "PullRequestGitRemoteUnreachable",
-  tag_would_be_clobbered: "PullRequestGitTagWouldBeClobbered",
-} as const satisfies Record<PullRequestLocalFailure, string>;
-
 export class PullRequestForgeError extends Schema.TaggedError<PullRequestForgeError>()(
   "PullRequestForgeError",
   {
@@ -235,11 +186,6 @@ export class PullRequestForgeError extends Schema.TaggedError<PullRequestForgeEr
 ) {
   override get message(): string {
     return this.detail ?? "Could not read this thread's project.";
-  }
-
-  get [ToolFailures.FailureCode](): string {
-    if (this.reason !== undefined) return FORGE_FAILURE_CODES[this.reason];
-    return this.local === undefined ? this._tag : LOCAL_FAILURE_CODES[this.local];
   }
 }
 
@@ -414,8 +360,7 @@ export const ListThreadPullRequestsResult = Schema.Struct({
 export type ListThreadPullRequestsResult = typeof ListThreadPullRequestsResult.Type;
 
 const LinkPullRequestTool = Tool.make("link_pull_request", {
-  description:
-    "Link a PR to this thread. Needs url or number. For several, use `link_pull_requests`.",
+  description: `${PR_LINKING_GUIDANCE} Link a PR to this thread. Needs url or number. T3 shows its status. For several PRs, use \`link_pull_requests\`.`,
   parameters: PullRequestTargetInput,
   success: LinkPullRequestResult,
   failure: PullRequestToolError,
@@ -476,8 +421,7 @@ const UnlinkPullRequestsTool = Tool.make("unlink_pull_requests", {
   .annotate(Tool.OpenWorld, false);
 
 const ListThreadPullRequestsTool = Tool.make("list_thread_pull_requests", {
-  description:
-    "List a thread's PRs, with last known state and stack order (bottom to top). Not an end-of-work check.",
+  description: `List the pull requests linked to a thread (omit threadId for this thread) with their last known host state, and how they chain into stacks (bottom to top). ${PR_LINKING_GUIDANCE}`,
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId.annotate({ description: "Thread. Default: this thread." })),
@@ -511,7 +455,7 @@ const WatchPullRequestInput = Schema.Struct({
 
 const WatchPullRequestTool = Tool.make("watch_pull_request", {
   description:
-    "Watch an open PR for this thread, linking it if needed. T3 wakes you on failed checks, passed required checks, new comments or reviews, conflicts, and once on merge or close unless you did it via CLI. Handle old comments first; only new ones wake you. After this call, end your turn. The watch stays on: do not call this again on a wake. A wake is not a merge decision. Check readiness yourself.",
+    "Have T3 Code watch an open pull request for this thread, linking it first if needed. T3 Code checks it every two minutes and wakes you with a message when a check fails, the required checks pass, all remaining CI passes, someone else comments or reviews, or the branch starts to conflict with its base, and once when it merges or closes unless you merged or closed it yourself. Use this to monitor or babysit a pull request instead of polling, sleeping, or running a watcher. Only comments posted after this call wake you, so handle the existing ones first, then end your turn. A wake is news, not a merge decision: check readiness yourself before merging. While T3 Code watches, the thread stays in the user's Working list, not their inbox. When you hand the work back to the user, call unwatch_pull_request first so the thread returns to their inbox. Watching ends when the pull request merges or closes, when its thread settles or is archived, when T3 Code fails to read it 8 times in a row (a host rate limit only delays it), when the user stops this thread, or when you call unwatch_pull_request. Unsettle the thread before starting a new watch. A subagent cannot watch: its parent thread owns the pull request.",
   parameters: WatchPullRequestInput,
   success: WatchPullRequestResult,
   failure: PullRequestToolError,
@@ -525,7 +469,8 @@ const WatchPullRequestTool = Tool.make("watch_pull_request", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromSubagents);
 
 const UnwatchPullRequestTool = Tool.make("unwatch_pull_request", {
-  description: "Stop watching a PR. It stays linked.",
+  description:
+    "Stop T3 Code from watching a pull request for this thread when monitoring is complete or the user asks you to stop. This disables automatic wakes. If a running review blocks a pending push or review response, keep watching and end your turn instead. An external-review-only waiting exception applies after pending fixes have been pushed and actionable feedback has been handled. The pull request stays linked.",
   parameters: UnwatchPullRequestInput,
   success: WatchPullRequestResult,
   failure: PullRequestToolError,
@@ -538,6 +483,7 @@ const UnwatchPullRequestTool = Tool.make("unwatch_pull_request", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromSubagents);
 
+/** A pull request to write or read a guide for, by URL or by repository and number. */
 const GuideTarget = Schema.Struct({
   url: PullRequestTargetInput.fields.url,
   repository: PullRequestTargetInput.fields.repository,
