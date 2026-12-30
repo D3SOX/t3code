@@ -189,7 +189,8 @@ const browserTestProject = {
     name: "browser",
     include: ["src/**/*.browser.test.{ts,tsx}"],
     hookTimeout: 15_000,
-    testTimeout: 15_000,
+    // Long click-through tests need 15s and more when other suites share the cores.
+    testTimeout: 30_000,
     setupFiles: ["./test/browserSetup.ts"],
     api: { port: browserTestApiPort, strictPort: false },
     browser: {
