@@ -291,6 +291,17 @@ const RawWorkflowRunsSchema = Schema.Struct({
       name: Schema.optional(Schema.NullOr(Schema.String)),
       html_url: Schema.optional(Schema.NullOr(Schema.String)),
       status: Schema.optional(Schema.NullOr(Schema.String)),
+      conclusion: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
+});
+
+const RawProtectedBranchSchema = Schema.Struct({
+  protection: Schema.optional(
+    Schema.Struct({
+      required_status_checks: Schema.optional(
+        Schema.NullOr(Schema.Struct({ contexts: Schema.optional(Schema.Array(Schema.String)) })),
+      ),
     }),
   ),
 });
@@ -467,8 +478,10 @@ export interface GitHubWorkflowRunApproval {
   readonly url: string | null;
 }
 
+/** A run the check rollup can lack: one without jobs yet, or one that failed before it had any. */
 export type GitHubUnfinishedWorkflowRun = GitHubWorkflowRunApproval & {
-  readonly status: "pending" | "action-required";
+  readonly status: "pending" | "action-required" | "failure";
+  readonly queued?: boolean;
 };
 
 /** `waitingNodeId` names a run that may only wait for an environment's reviewers. */
@@ -704,6 +717,10 @@ function hasTeamReviewRequest(raw: ReadonlyArray<ReviewRequestFields> | undefine
 const hasDeploymentReviewers = (check: Pick<CheckFields, "pendingDeploymentRequest">) =>
   (check.pendingDeploymentRequest?.reviewers.totalCount ?? 0) > 0;
 
+/** GitHub has yet to start it. A `waiting` job sits out an environment's timer instead. */
+const isQueued = (status: string | null | undefined) =>
+  /^(?:queued|requested|pending)$/i.test(status?.trim() ?? "");
+
 function toCheckStatus(raw: CheckFields): PullRequestCheckStatus {
   const status = raw.status?.trim().toUpperCase();
   if (status === "WAITING" && hasDeploymentReviewers(raw)) return "action-required";
@@ -798,6 +815,7 @@ function toCheckEntries(raw: ReadonlyArray<CheckFields> | null | undefined): Rea
           ...(typeof check.isRequired === "boolean" ? { required: check.isRequired } : {}),
           ...(check.placeholder ? { placeholder: true } : {}),
           ...(check.unreported ? { unreported: true } : {}),
+          ...(status === "pending" && isQueued(check.status) ? { queued: true } : {}),
         },
         workflowName: trimmed(check.workflowName),
         at:
@@ -814,6 +832,15 @@ function toCheckEntries(raw: ReadonlyArray<CheckFields> | null | undefined): Rea
 type CheckRules = Partial<PullRequestRefUpdateRule> & {
   readonly rules?: PullRequestMergeRules | null;
 };
+
+/** The checks a branch requires, whoever reads it. */
+export const decodeRequiredCheckContexts = (
+  raw: string,
+): Result.Result<ReadonlyArray<string>, DecodeFailure> =>
+  Result.map(
+    decodeProtectedBranch(raw),
+    ({ protection }) => protection?.required_status_checks?.contexts ?? [],
+  );
 
 // GitHub's rollup only lists checks that reported. Compare the raw names before deduplication
 // qualifies jobs with their workflow names. A skipped matrix can leave every shard unreported.
@@ -991,6 +1018,7 @@ function toDetail(raw: DetailFields): GitHubPullRequestDetail {
 
 const decodeUnknownList = decodeJsonResult(Schema.Array(Schema.Unknown));
 const decodeWorkflowRuns = decodeJsonResult(RawWorkflowRunsSchema);
+const decodeProtectedBranch = decodeJsonResult(RawProtectedBranchSchema);
 const decodeFileEntry = Schema.decodeUnknownExit(RawPullRequestFileSchema);
 const decodeRow = Schema.decodeUnknownExit(PullRequestRow);
 const decodeLegacyRow = Schema.decodeUnknownExit(PullRequestRowLegacy);
@@ -1490,21 +1518,45 @@ const UNFINISHED_WORKFLOW_RUN_STATUSES = new Set([
 export const workflowRunIdOf = (url: string | null) =>
   url?.match(/\/actions\/runs\/(\d+)(?:\/|$)/)?.[1] ?? null;
 
-/** Workflow runs GitHub has not finished, which may have no check runs on the head yet. */
+/**
+ * GitHub creates no check for a run it could not start, so nothing else shows the failure. A later
+ * run of the same workflow on the commit makes it old news.
+ */
+function failedToStart<
+  Run extends {
+    readonly id: number;
+    readonly name: string;
+    readonly conclusion?: string | null | undefined;
+  },
+>(runs: ReadonlyArray<Run>): ReadonlyArray<Run> {
+  return runs.filter(
+    (run) =>
+      run.conclusion?.toUpperCase() === "STARTUP_FAILURE" &&
+      !runs.some((other) => other.name === run.name && other.id > run.id),
+  );
+}
+
+/** Workflow runs with no check run on the head: unfinished ones, and ones that failed to start. */
 export function decodeUnfinishedWorkflowRunsJson(
   raw: string,
 ): Result.Result<ReadonlyArray<UnfinishedWorkflowRunRead>, DecodeFailure> {
   const decoded = decodeWorkflowRuns(raw);
   if (!Result.isSuccess(decoded)) return Result.fail(decoded.failure);
+  const runs = decoded.success.workflow_runs.map((run) => ({
+    ...run,
+    name: trimmed(run.name) ?? `Workflow run ${run.id}`,
+  }));
+  const failed = new Set(failedToStart(runs));
   return Result.succeed(
-    decoded.success.workflow_runs
-      .filter((run) => UNFINISHED_WORKFLOW_RUN_STATUSES.has(run.status ?? ""))
+    runs
+      .filter((run) => failed.has(run) || UNFINISHED_WORKFLOW_RUN_STATUSES.has(run.status ?? ""))
       .map((run) => ({
         pullRequestNumbers: run.pull_requests?.map((pr) => pr.number) ?? [],
         id: run.id,
-        name: trimmed(run.name) ?? `Workflow run ${run.id}`,
+        name: run.name,
         url: trimmed(run.html_url),
-        status: "pending" as const,
+        status: failed.has(run) ? ("failure" as const) : ("pending" as const),
+        ...(isQueued(run.status) ? { queued: true } : {}),
         ...(run.status === "waiting" && run.node_id ? { waitingNodeId: run.node_id } : {}),
       })),
   );
@@ -1521,21 +1573,28 @@ export function toHeadWorkflowRuns(
   const nodes = nodesOf(suites);
   if (suites == null || nodes.length !== suites.totalCount) return undefined;
   const unfinished: UnfinishedWorkflowRunRead[] = [];
+  const all: Array<{ id: number; name: string; url: string; conclusion: string | null }> = [];
   let awaitingApproval = false;
   for (const { status, conclusion, workflowRun: run } of nodes) {
     if (run === null) return undefined;
     awaitingApproval ||= conclusion === "ACTION_REQUIRED";
-    if (!UNFINISHED_WORKFLOW_RUN_STATUSES.has(status.toLowerCase())) continue;
     const id = Number(workflowRunIdOf(run.url));
     if (!Number.isSafeInteger(id) || id <= 0) return undefined;
+    const name = trimmed(run.workflow.name) ?? `Workflow run ${id}`;
+    all.push({ id, name, url: run.url, conclusion });
+    if (!UNFINISHED_WORKFLOW_RUN_STATUSES.has(status.toLowerCase())) continue;
     unfinished.push({
       pullRequestNumbers: [],
       id,
-      name: trimmed(run.workflow.name) ?? `Workflow run ${id}`,
+      name,
       url: run.url,
       status: "pending",
+      ...(isQueued(status) ? { queued: true } : {}),
       ...(status === "WAITING" ? { waitingNodeId: run.id } : {}),
     });
+  }
+  for (const { id, name, url } of failedToStart(all)) {
+    unfinished.push({ pullRequestNumbers: [], id, name, url, status: "failure" });
   }
   return { awaitingApproval, unfinished };
 }

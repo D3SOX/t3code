@@ -27,6 +27,8 @@ import * as Schema from "effect/Schema";
 export const PULL_REQUEST_WATCH_WAKE_LIMIT = 10;
 /** How long a head may go without any check before the agent is told none reported. */
 export const PULL_REQUEST_WATCH_NO_CHECKS_MS = 15 * 60_000;
+/** The same for a check that never starts while something is still queued: queues take a while. */
+const QUEUE_STALLED_MS = 30 * 60_000;
 const LISTED_ITEMS = 10;
 const SNIPPET_LENGTH = 200;
 const BOT_STATUS_PREFIXES = [
@@ -85,6 +87,13 @@ export type PullRequestWatchChange =
   | { readonly kind: "reactions"; readonly reactions: ReadonlyArray<string> }
   | { readonly kind: "reviews-finished"; readonly checks: ReadonlyArray<PullRequestCheck> }
   | { readonly kind: "no-checks"; readonly minutes: number }
+  | {
+      readonly kind: "checks-stalled";
+      /** Required checks the host has not created. */
+      readonly missing: ReadonlyArray<PullRequestCheck>;
+      readonly queued: ReadonlyArray<PullRequestCheck>;
+      readonly minutes: number;
+    }
   | { readonly kind: "conflicting" }
   | { readonly kind: "needs-rebase" }
   | { readonly kind: "merge-queue-removed"; readonly reason: string | null };
@@ -484,6 +493,43 @@ export function evaluatePullRequestWatch(
     checksPending = true;
   }
 
+  // A required check can stay missing for good: its workflow failed to start or was never
+  // triggered. An aggregate is rightly missing while the jobs it needs run or await approval.
+  // Only a workflow run says whether it runs; another pending status just gets more time.
+  const missing = checks.filter((check) => check.status === "pending" && check.unreported);
+  const queued = checks.filter((check) => check.status === "pending" && check.queued);
+  const others = checks.filter(
+    (check) => check.status === "pending" && !check.unreported && !check.queued,
+  );
+  const stalled =
+    missing.length + queued.length > 0 &&
+    awaitingApproval.length === 0 &&
+    !others.some((check) => workflowRunOf(check.url) !== null);
+  let checksStalledTold = !headMoved && watch.checksStalledTold === true;
+  let checksStalledSince = headMoved ? undefined : watch.checksStalledSince;
+  // An incomplete read can hide a running job, so it neither starts nor ends the wait.
+  if (checks.length > 0 && !checksUnread) {
+    checksStalledSince = stalled
+      ? (checksStalledSince ?? DateTime.formatIso(DateTime.makeUnsafe(now)))
+      : undefined;
+    const stalledMs = checksStalledSince === undefined ? 0 : now - Date.parse(checksStalledSince);
+    if (
+      !checksStalledTold &&
+      stalledMs >=
+        (queued.length + others.length > 0 ? QUEUE_STALLED_MS : PULL_REQUEST_WATCH_NO_CHECKS_MS)
+    ) {
+      changes.push({
+        kind: "checks-stalled",
+        missing,
+        queued,
+        minutes: Math.round(stalledMs / 60_000),
+      });
+      checksStalledTold = true;
+    }
+    // Once told, only the agent or the user can get CI going, so nothing is left to wait for.
+    if (stalled && checksStalledTold && others.length === 0) checksPending = false;
+  }
+
   const own = (detail.viewer ?? detail.author?.login)?.toLowerCase();
   const through = Date.parse(watch.remarksThrough);
   // Hosts can stamp remarks to the second, so remarks at the boundary time are told apart by ID.
@@ -603,6 +649,8 @@ export function evaluatePullRequestWatch(
       checksAwaitedSince,
       checksPending,
       ...(checksExpected && { checksExpected }),
+      ...(checksStalledSince !== undefined && { checksStalledSince }),
+      ...(checksStalledTold && { checksStalledTold }),
       ...(watch.until !== undefined && { until: watch.until }),
     },
     exhausted: commentsOnly && wakes >= PULL_REQUEST_WATCH_WAKE_LIMIT,
@@ -796,6 +844,27 @@ function changeLines(
       return [
         `- No checks have reported${context.commit} after ${change.minutes} minutes. None may be configured to run on this change.`,
       ];
+    case "checks-stalled": {
+      const after = `${context.commit} after ${change.minutes} minutes`;
+      return [
+        ...(change.missing.length > 0
+          ? [
+              `- Required checks have not reported${after}, and no workflow is running that could still create them:`,
+              ...listed(change.missing, (check) => `  - ${check.name}`),
+            ]
+          : []),
+        ...(change.queued.length > 0
+          ? [
+              `- Checks are still queued${after}, with nothing else running:`,
+              ...listed(
+                change.queued,
+                (check) => `  - ${check.name}${check.url ? ` ${check.url}` : ""}`,
+              ),
+            ]
+          : []),
+        "- Waiting longer will probably not help. Look at the workflow runs of this commit: one may have failed to start, be stuck, or never have been triggered. Rerunning it or pushing a commit can start it again.",
+      ];
+    }
     case "needs-rebase":
       return [`- The branch requires a rebase onto ${context.baseBranch}.`];
     case "conflicting":
@@ -816,6 +885,7 @@ const SUMMARY: Record<PullRequestWatchChange["kind"], string> = {
   reactions: "new reactions",
   "reviews-finished": "reviews finished",
   "no-checks": "no checks reported",
+  "checks-stalled": "checks not starting",
   conflicting: "merge conflict",
   "needs-rebase": "rebase required",
   "merge-queue-removed": "removed from merge queue",
@@ -1097,7 +1167,7 @@ export function refreshQueuedPullRequestMessage(
   }
 
   const text = message.text.replace(
-    /^- (?:Checks failed[^\n]*|Checks are waiting for approval[^\n]*|Review checks finished[^\n]*|Every check has finished[^\n]*|All \d+ (?:required )?checks? (?:passed|finished)[^\n]*|The branch now conflicts[^\n]*)\n?(?:  - [^\n]*\n?)*/gm,
+    /^- (?:Checks failed[^\n]*|Checks are waiting for approval[^\n]*|Review checks finished[^\n]*|No checks have reported[^\n]*|Required checks have not reported[^\n]*|Checks are still queued[^\n]*|Waiting longer will probably not help[^\n]*|Every check has finished[^\n]*|All \d+ (?:required )?checks? (?:passed|finished)[^\n]*|The branch now conflicts[^\n]*)\n?(?:  - [^\n]*\n?)*/gm,
     "",
   );
   if (!/^- \d+ new comments?:$/m.test(text)) return text === message.text ? message : null;

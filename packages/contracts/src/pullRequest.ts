@@ -126,6 +126,8 @@ export const PullRequestCheck = Schema.Struct({
   placeholder: Schema.optional(Schema.Boolean),
   /** Required but never reported, so the host's overall status leaves it out. */
   unreported: Schema.optional(Schema.Boolean),
+  /** Pending, but the host has not started it. Absent where the host does not say. */
+  queued: Schema.optional(Schema.Boolean),
 });
 export type PullRequestCheck = typeof PullRequestCheck.Type;
 

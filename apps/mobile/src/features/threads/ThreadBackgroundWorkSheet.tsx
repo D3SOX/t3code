@@ -10,7 +10,10 @@ import {
   subagentThreadTarget,
   type SubagentThreadTarget,
 } from "@t3tools/client-runtime/state/thread-subagents";
-import { pullRequestAuthorPriority } from "@t3tools/client-runtime/thread-pull-requests";
+import {
+  pausedPullRequestWatchLabel,
+  pullRequestAuthorPriority,
+} from "@t3tools/client-runtime/thread-pull-requests";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
@@ -391,6 +394,7 @@ function WatchRow({
   const reviewLabel =
     pr?.reviewDecision === "changes-requested" ? review?.accessibleLabel : review?.label;
   const title = pr?.title ?? `${link.repository} #${link.number}`;
+  const watchPaused = pausedPullRequestWatchLabel(link, m);
   return (
     <Pressable
       accessibilityRole="button"
@@ -398,6 +402,7 @@ function WatchRow({
       accessibilityLabel={[
         title,
         link.repository,
+        watchPaused,
         state?.label,
         conflict?.label,
         review?.accessibleLabel,
@@ -441,6 +446,11 @@ function WatchRow({
             </Text>
           ) : null}
         </View>
+        {watchPaused === null ? null : (
+          <Text className="text-2xs text-warning-foreground" numberOfLines={2}>
+            {watchPaused}
+          </Text>
+        )}
       </View>
       {checks ? <SymbolView name={checks.icon} size={15} tintColorClassName={checks.tint} /> : null}
     </Pressable>

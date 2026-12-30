@@ -27,6 +27,7 @@ import {
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -87,9 +88,11 @@ const SWEEP_MINUTES = 2;
 const CHECKS_INTERVAL = "30 seconds";
 /** A push can target another branch, so an unchanged head cannot hold the thread forever. */
 const PUSH_GRACE_MS = 30_000;
-/** Reads in a row that failed for a reason other than a rate limit before the watch ends. */
+/** Reads in a row that failed for a reason that will not pass by itself before the watch ends. */
 const READ_FAILURE_LIMIT = 8;
 const CURSOR_FAILURE_LIMIT = 3;
+/** How long the server may lack a credential for the host before the agent is told. */
+const CREDENTIAL_NOTICE_MS = 16 * 60_000;
 /** Group reads in flight at once, inside the host's own request limit. */
 const GROUP_READS = 4;
 /** Without fingerprints, reread quiet PRs on snapshot changes or this interval to catch edits. */
@@ -107,6 +110,19 @@ const providerFailureReason = (cause: Cause.Cause<PullRequestService.PullRequest
         ? error.cause.reason
         : null,
   });
+
+/**
+ * The server has no usable credential for the host. That can pass without anyone touching the
+ * watch: `gh` gets no token from a desktop keyring until the user logs in after a reboot.
+ */
+const lacksCredential = (cause: Cause.Cause<PullRequestService.PullRequestError>) =>
+  Option.exists(Cause.findErrorOption(cause), (error) =>
+    error._tag === "PullRequestUnavailableError"
+      ? error.reason === "cli-unauthenticated" || error.reason === "cli-missing"
+      : error._tag === "PullRequestOperationError" &&
+        isProviderError(error.cause) &&
+        error.cause.credentialUnavailable === true,
+  );
 
 const logFailure =
   (message: string, fields: Record<string, unknown>) =>
@@ -320,6 +336,10 @@ function watchesEqual(left: ThreadPullRequestWatch, right: ThreadPullRequestWatc
     left.checksAwaitedSince === right.checksAwaitedSince &&
     left.checksPending === right.checksPending &&
     left.checksExpected === right.checksExpected &&
+    left.checksStalledSince === right.checksStalledSince &&
+    left.checksStalledTold === right.checksStalledTold &&
+    left.credentialsMissingSince === right.credentialsMissingSince &&
+    left.credentialsMissingTold === right.credentialsMissingTold &&
     left.until === right.until
   );
 }
@@ -488,6 +508,40 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       Effect.tap(() => ended(target, "unreadable")),
     );
   };
+
+  /** Marks the watch paused, which the next successful read clears, and tells the agent once. */
+  const pauseForCredential = Effect.fn("PullRequestWatchReactor.pauseForCredential")(function* (
+    groupKey: string,
+    target: WatchTarget,
+    cause: Cause.Cause<PullRequestService.PullRequestError>,
+  ) {
+    const { watch, link } = target;
+    const now = yield* Clock.currentTimeMillis;
+    const since = watch.credentialsMissingSince ?? DateTime.formatIso(DateTime.makeUnsafe(now));
+    const next = { ...watch, credentialsMissingSince: since };
+    if (watch.credentialsMissingTold === true || now - Date.parse(since) < CREDENTIAL_NOTICE_MS) {
+      if (!watchesEqual(next, watch)) yield* record(target, next);
+      return;
+    }
+    // The host's own setup instruction, never the subprocess output in `cause`.
+    const detail = Option.match(Cause.findErrorOption(cause), {
+      onNone: () => "",
+      onSome: (error) => ` ${"detail" in error ? error.detail : error.message}`,
+    });
+    yield* hold({
+      groupKey,
+      target,
+      next: { ...next, credentialsMissingTold: true },
+      wake: {
+        text: `T3 Code's watch on pull request #${link.number} (${link.url}) is paused because the T3 Code server cannot sign in to ${link.host}:${detail} The watch is still on. It resumes by itself once the sign-in works and then reports everything it missed, so do not watch the PR again or poll it. Tell the user that the server's sign-in needs their attention, for example a locked keyring to unlock, and end your turn.`,
+        notification: {
+          source: { kind: "monitor" },
+          outcome: "failed",
+          summary: `#${link.number}: watch paused, the server cannot sign in`,
+        },
+      },
+    });
+  });
 
   const readRemarks = Effect.fn("PullRequestWatchReactor.readRemarks")(
     function* (
@@ -814,6 +868,13 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       }
       const reason = providerFailureReason(detailRead.cause);
       if (reason === "rate-limited") return;
+      if (lacksCredential(detailRead.cause)) {
+        readFailures.delete(group.key);
+        yield* eachTarget(unended, (target) =>
+          pauseForCredential(group.key, target, detailRead.cause),
+        );
+        return yield* Effect.failCause(detailRead.cause);
+      }
       // Transport and host failures can outlast the failure limit; keep the watch for recovery.
       if (reason === "failed") {
         readFailures.delete(group.key);

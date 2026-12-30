@@ -1,4 +1,7 @@
-import { pullRequestAuthorPriority } from "@t3tools/client-runtime/thread-pull-requests";
+import {
+  pausedPullRequestWatchLabel,
+  pullRequestAuthorPriority,
+} from "@t3tools/client-runtime/thread-pull-requests";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -88,8 +91,11 @@ function WatchedPullRequest({
   const state = resolvePullRequestState(pr, m);
   const checksState = pr.state === "open" ? pr.checksState : null;
   const review = pr.reviewDecision ? reviewDecisionPresentation(pr.reviewDecision) : null;
+  const watchPaused = pausedPullRequestWatchLabel(link, m);
   const status =
-    pr.state !== "open" ? null : pr.mergeability === "conflicting" && pr.baseBranch ? (
+    pr.state !== "open" ? null : watchPaused !== null ? (
+      <span className="text-warning-foreground">{watchPaused}</span>
+    ) : pr.mergeability === "conflicting" && pr.baseBranch ? (
       <span className="text-destructive-foreground">{gt`Conflicts with ${{ baseBranch: pr.baseBranch }}`}</span>
     ) : review ? (
       <span className={review.toneClassName}>{m(review.label)}</span>
@@ -106,6 +112,11 @@ function WatchedPullRequest({
               {link.repository} #{link.number}
               {pr.title ? ` · ${state.label}` : null}
             </span>
+            {watchPaused === null ? null : (
+              <span>
+                {watchPaused}. {gt`It resumes by itself once the sign-in works.`}
+              </span>
+            )}
             {pr.baseBranch && pr.headBranch ? (
               <span>
                 {pr.baseBranch} ← {pr.headBranch}

@@ -140,6 +140,7 @@ export const make = Effect.gen(function* () {
         reason: error.reason,
         detail: error.detail,
         ...(error.retryAt === undefined ? {} : { retryAt: error.retryAt }),
+        ...(error.credentialUnavailable && { credentialUnavailable: true }),
         cause: error,
       });
 
@@ -203,6 +204,7 @@ export const make = Effect.gen(function* () {
             operation: "getViewer",
             reason: TanStackSourceApi.credentialFailure(cause),
             detail: cause.message,
+            credentialUnavailable: true,
             cause,
           }),
       ),

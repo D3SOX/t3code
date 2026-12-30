@@ -6,6 +6,7 @@ import {
   pullRequestListLines,
   type PullRequestListLine,
 } from "@t3tools/source-control-core/shared/threadPullRequests";
+import { type M, msg } from "gt-i18n";
 
 import { sourceControlClients } from "./sourceControlClients.ts";
 
@@ -82,6 +83,13 @@ export function isBranchPullRequestLinkedElsewhere(
     linked.has(`${thread.projectId} ${key}`) &&
     !threadPullRequestsOf(thread).some((link) => threadPullRequestKeyOf(link) === key)
   );
+}
+
+/** Why a watch reads nothing for now, or null while it works. */
+export function pausedPullRequestWatchLabel(link: ThreadPullRequestLink, resolve: M) {
+  return link.watch?.credentialsMissingSince === undefined
+    ? null
+    : resolve(msg`Watch paused: the server can't sign in to ${{ host: link.host }}`);
 }
 
 export type PullRequestRankStatus = Pick<

@@ -31,6 +31,8 @@ export class GitCafeApiError extends Schema.TaggedError<GitCafeApiError>()("GitC
   reason: GitCafeApiFailure,
   detail: Schema.String,
   userFacingDetail: Schema.optional(Schema.String),
+  /** The request was never sent, because no credential could be read for it. */
+  credentialUnavailable: Schema.optional(Schema.Boolean),
   cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
@@ -116,7 +118,10 @@ export const make = Effect.gen(function* () {
 
   const request = Effect.fn("GitCafeApi.request")(function* (input: GitCafeApiRequest) {
     const fail = (
-      fields: Pick<GitCafeApiError, "status" | "reason" | "detail"> & { cause?: unknown },
+      fields: Pick<GitCafeApiError, "status" | "reason" | "detail"> & {
+        cause?: unknown;
+        credentialUnavailable?: boolean;
+      },
     ) =>
       new GitCafeApiError({
         host: input.host,
@@ -124,6 +129,7 @@ export const make = Effect.gen(function* () {
         status: fields.status,
         reason: fields.reason,
         detail: fields.detail,
+        ...(fields.credentialUnavailable && { credentialUnavailable: true }),
         ...(fields.cause === undefined ? {} : { cause: fields.cause }),
       });
     // Remote URLs must not send tokens outside GitCafe's hosts.
@@ -139,13 +145,17 @@ export const make = Effect.gen(function* () {
       "gitcafe.operation": input.operation,
       "http.request.method": input.method ?? "GET",
     });
-    const credential = yield* credentials
-      .get(host)
-      .pipe(
-        Effect.mapError((cause) =>
-          fail({ status: null, reason: credentialFailure(cause), detail: cause.message, cause }),
-        ),
-      );
+    const credential = yield* credentials.get(host).pipe(
+      Effect.mapError((cause) =>
+        fail({
+          status: null,
+          reason: credentialFailure(cause),
+          detail: cause.message,
+          credentialUnavailable: true,
+          cause,
+        }),
+      ),
+    );
     const origin = `https://${host}`;
     const method = input.method ?? "GET";
     const send = (url: string) => {

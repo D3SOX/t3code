@@ -170,6 +170,17 @@ export const ThreadPullRequestWatch = Schema.Struct({
    * Unset once a check shows up or the agent is told.
    */
   checksExpected: Schema.optional(Schema.Boolean),
+  /**
+   * Since when CI on that commit has stood still with a required check unreported or a job
+   * queued. Absent while anything runs or nothing is owed.
+   */
+  checksStalledSince: Schema.optional(IsoDateTime),
+  /** The agent was told CI on that commit stands still. */
+  checksStalledTold: Schema.optional(Schema.Boolean),
+  /** Since when the server has had no usable credential for the host, which pauses the watch. */
+  credentialsMissingSince: Schema.optional(IsoDateTime),
+  /** The agent was told of that pause. */
+  credentialsMissingTold: Schema.optional(Schema.Boolean),
   /** When a push cleared the checks answer, until the host catches up. */
   pushedAt: Schema.optional(IsoDateTime),
   /** How long the watch holds its thread. Absent means until every check finished. */

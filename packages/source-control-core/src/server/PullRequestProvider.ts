@@ -68,6 +68,11 @@ export class PullRequestProviderError extends Schema.TaggedError<PullRequestProv
      * Shown beside that repository in the list; `detail` is about the failed call instead.
      */
     accessHint: Schema.optional(Schema.String),
+    /**
+     * With `failed`: the host was never asked, because reading the credential for it failed. A
+     * CLI's keyring can stay locked until the user logs in.
+     */
+    credentialUnavailable: Schema.optional(Schema.Boolean),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -90,6 +95,7 @@ export interface PullRequestProviderFailure {
   readonly retryAt?: number | undefined;
   readonly rateLimitResource?: string | undefined;
   readonly accessHint?: string | undefined;
+  readonly credentialUnavailable?: boolean | undefined;
 }
 
 export interface ProviderChangeRequest {

@@ -100,6 +100,7 @@ export function ThreadDetailsPrRow({
   onOpen,
   onActed,
   onStopWatching,
+  watchPaused = null,
   composerTarget,
 }: {
   environmentId: EnvironmentId;
@@ -112,6 +113,8 @@ export function ThreadDetailsPrRow({
   onOpen: (event: ReactMouseEvent<HTMLElement>) => void;
   onActed?: () => void;
   onStopWatching?: (() => void) | undefined;
+  /** Why the watch reads nothing for now. */
+  watchPaused?: string | null;
   /** Fix and Resolve write here instead of checking the pull request out in a new thread. */
   composerTarget?: ComposerThreadTarget | undefined;
 }) {
@@ -535,22 +538,34 @@ export function ThreadDetailsPrRow({
             size="sm"
             part={part}
             className="group/watch"
+            aria-description={watchPaused ?? undefined}
             aria-label={gt`Stop watching #${{ number }}`}
             onClick={onStopWatching}
           />
         }
         label={
-          <>
-            <T>
-              Watching: the agent wakes when checks finish, someone comments, or the branch
-              conflicts. Click to stop.
-            </T>
-          </>
+          watchPaused === null ? (
+            <>
+              <T>
+                Watching: the agent wakes when checks finish, someone comments, or the branch
+                conflicts. Click to stop.
+              </T>
+            </>
+          ) : (
+            <span className="flex flex-col gap-0.5">
+              <span>{watchPaused}</span>
+              <span>{gt`It resumes by itself once the sign-in works. Click to stop.`}</span>
+            </span>
+          )
         }
       >
         <EyeIcon
           aria-hidden
-          className={cn(part === "icon" ? "size-3.5" : "size-4", "group-hover/watch:hidden")}
+          className={cn(
+            part === "icon" ? "size-3.5" : "size-4",
+            watchPaused !== null && "text-warning-foreground",
+            "group-hover/watch:hidden",
+          )}
         />
         <EyeOffIcon
           aria-hidden

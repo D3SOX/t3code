@@ -35,6 +35,8 @@ export class TanStackSourceApiError extends Schema.TaggedError<TanStackSourceApi
     reason: TanStackSourceApiFailure,
     detail: Schema.String,
     retryAt: Schema.optional(Schema.Number),
+    /** The request was never sent, because no credential could be read for it. */
+    credentialUnavailable: Schema.optional(Schema.Boolean),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -150,6 +152,7 @@ export const make = Effect.gen(function* () {
       fields: Pick<TanStackSourceApiError, "status" | "reason" | "detail"> & {
         readonly cause?: unknown;
         readonly retryAt?: number | undefined;
+        readonly credentialUnavailable?: boolean;
       },
     ) =>
       new TanStackSourceApiError({
@@ -159,6 +162,7 @@ export const make = Effect.gen(function* () {
         reason: fields.reason,
         detail: fields.detail,
         ...(fields.retryAt === undefined ? {} : { retryAt: fields.retryAt }),
+        ...(fields.credentialUnavailable && { credentialUnavailable: true }),
         ...(fields.cause === undefined ? {} : { cause: fields.cause }),
       });
     // A remote or link may name any host; the token only goes to Source's own.
@@ -184,6 +188,7 @@ export const make = Effect.gen(function* () {
                 status: null,
                 reason: credentialFailure(cause),
                 detail: cause.message,
+                credentialUnavailable: true,
                 cause,
               }),
             ),
