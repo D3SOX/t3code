@@ -18,6 +18,9 @@ export default defineConfig({
   },
   test: {
     ...testWorkerLimit(),
+    // Tests that import a module afresh also wait for its first compile.
+    hookTimeout: 60_000,
+    testTimeout: 60_000,
     environment: "node",
     setupFiles: [
       "../../packages/shared/src/testing/i18n.ts",
