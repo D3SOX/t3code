@@ -118,7 +118,10 @@ import {
 } from "./new-task-flow-state";
 import { usePrepareTriage } from "../triage/usePrepareTriage";
 import { useEnvironmentProjectsLoading } from "./use-environment-projects-loading";
-import { useWorktreeRepositoryChoices } from "../../state/use-worktree-repository-choices";
+import {
+  useRememberedWorktreeRepositories,
+  useWorktreeRepositoryChoices,
+} from "../../state/use-worktree-repository-choices";
 import {
   resolveWorktreeRepositorySelection,
   type WorktreeRepositoryChoice,
@@ -419,6 +422,8 @@ export function NewTaskFlowProvider(
     tracksGitRepositories,
     refresh: refreshWorktreeRepositoryChoices,
   } = useWorktreeRepositoryChoices(props.active === false ? null : selectedProject);
+  // A draft without its own choice starts from the project's last one.
+  const rememberedRepositories = useRememberedWorktreeRepositories(selectedProject);
   const projectSettings = projectDefaults.projectSettings;
   const canChooseWorkspace = !isScratchDraft;
   const defaultWorkspaceMode: WorkspaceMode = projectDefaults.defaultWorkspaceMode;
@@ -463,7 +468,10 @@ export function NewTaskFlowProvider(
   const draftStartFromOrigin = selectedProjectDraft.workspaceSelection?.startFromOrigin;
   const draftRepositories = workspaceSelection.repositories;
   const worktreeRepositorySelection = resolveWorktreeRepositorySelection(
-    { choices: worktreeRepositoryChoices, chosen: draftRepositories },
+    {
+      choices: worktreeRepositoryChoices,
+      chosen: draftRepositories ?? rememberedRepositories,
+    },
     messages,
   );
   const startFromOrigin =
@@ -809,9 +817,18 @@ export function NewTaskFlowProvider(
   };
 
   const setWorktreeRepositories = (repositoryPaths: ReadonlyArray<string>) => {
-    if (!selectedProjectDraftKey) {
+    if (!selectedProject || !selectedProjectDraftKey) {
       return;
     }
+    const projectKey = scopedProjectKey(selectedProject.environmentId, selectedProject.id);
+    void savePreferences({
+      transform: (current) => ({
+        worktreeRepositoriesByProject: {
+          ...current.worktreeRepositoriesByProject,
+          [projectKey]: repositoryPaths,
+        },
+      }),
+    });
     // The stored selection, not the resolved one: a derived base branch stays derived.
     const stored = canChooseWorkspace ? selectedProjectDraft.workspaceSelection : undefined;
     updateComposerDraftSettings(selectedProjectDraftKey, {
@@ -847,7 +864,7 @@ export function NewTaskFlowProvider(
   const worktreeCreation = (chosen: ReadonlyArray<string> | undefined) => {
     const repositories = resolveWorktreeRepositorySelection({
       choices: worktreeRepositoryChoices,
-      chosen,
+      chosen: chosen ?? rememberedRepositories,
     }).strategyRepositories;
     return {
       ...(repositories === undefined

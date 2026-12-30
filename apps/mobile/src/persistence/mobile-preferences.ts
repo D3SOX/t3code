@@ -134,6 +134,9 @@ const ThreadProject = Schema.Struct({
   projectId: Schema.NonEmptyString,
 });
 const isThreadProject = Schema.is(ThreadProject);
+const isWorktreeRepositoriesByProject = Schema.is(
+  Schema.Record(Schema.String, Schema.Array(Schema.String)),
+);
 
 export interface Preferences {
   readonly readAloud?: ReadAloudSettings;
@@ -217,6 +220,8 @@ export interface Preferences {
   readonly skipThreadUnpinConfirmation?: boolean;
   readonly useLastProjectForNewThreads?: boolean;
   readonly lastThreadProject?: typeof ThreadProject.Type;
+  /** Per scoped project key, the repositories last chosen for a new worktree thread. */
+  readonly worktreeRepositoriesByProject?: Readonly<Record<string, ReadonlyArray<string>>>;
   /** @deprecated Retained to migrate favorites to the connected environment. */
   readonly modelFavorites?: ReadonlyArray<{
     readonly provider: ProviderInstanceId;
@@ -345,6 +350,7 @@ export function sanitizePreferences(parsed: Preferences): Preferences {
     skipThreadUnpinConfirmation?: boolean;
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
+    worktreeRepositoriesByProject?: Readonly<Record<string, ReadonlyArray<string>>>;
     modelFavorites?: Preferences["modelFavorites"];
     threadListSettledShelfExpanded?: boolean;
     threadListSnoozedShelfExpanded?: boolean;
@@ -592,6 +598,9 @@ export function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isThreadProject(parsed.lastThreadProject)) {
     preferences.lastThreadProject = parsed.lastThreadProject;
+  }
+  if (isWorktreeRepositoriesByProject(parsed.worktreeRepositoriesByProject)) {
+    preferences.worktreeRepositoriesByProject = parsed.worktreeRepositoriesByProject;
   }
   if (Array.isArray(parsed.modelFavorites)) {
     preferences.modelFavorites = parsed.modelFavorites.filter(

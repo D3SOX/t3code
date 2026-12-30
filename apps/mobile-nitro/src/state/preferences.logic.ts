@@ -236,6 +236,8 @@ const NavigationTabSchema = Schema.Literals(NAVIGATION_TAB_ORDER);
 
 const ThreadRowLayoutSchema = Schema.Record(Schema.String, Schema.Array(Schema.String));
 
+const WorktreeRepositoriesByProject = Schema.Record(Schema.String, Schema.Array(Schema.String));
+
 const Preferences = Schema.Struct({
   /** The client `language` setting: a locale code or "system", as apps/mobile saves it. */
   language: Schema.String,
@@ -270,6 +272,8 @@ const Preferences = Schema.Struct({
   labsWarningAccepted: Schema.Boolean,
   useLastProjectForNewThreads: Schema.Boolean,
   lastThreadProject: Schema.NullOr(ThreadProjectRef),
+  /** Per scoped project key, the repositories last chosen for a new worktree thread. */
+  worktreeRepositoriesByProject: WorktreeRepositoriesByProject,
   /** The model and options last picked for a new chat, which the next one starts on. */
   lastModelSelection: Schema.NullOr(ModelSelection),
   modelOptionMemory: ModelOptionMemory,
@@ -347,6 +351,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   labsWarningAccepted: false,
   useLastProjectForNewThreads: true,
   lastThreadProject: null,
+  worktreeRepositoriesByProject: {},
   lastModelSelection: null,
   modelOptionMemory: {},
   navigationTabOrder: [],
@@ -548,6 +553,11 @@ export function decodePreferences(raw: string | undefined): Preferences {
       ThreadProjectRef,
       record.lastThreadProject,
       DEFAULT_PREFERENCES.lastThreadProject,
+    ),
+    worktreeRepositoriesByProject: fieldOr(
+      WorktreeRepositoriesByProject,
+      record.worktreeRepositoriesByProject,
+      DEFAULT_PREFERENCES.worktreeRepositoriesByProject,
     ),
     lastModelSelection: nullableFieldOr(
       ModelSelection,

@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import { buildHomeProjectScopes } from "@t3tools/client-runtime/state/home-project-scopes";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -174,8 +175,16 @@ export function useNewChatContext(draft: NewChatDraft) {
   const startFromOrigin =
     isGitRepo &&
     (draft.startFromOrigin ?? projectSettingsOf(config, project).newWorktreesStartFromOrigin);
+  // A draft without its own choice starts from the project's last one.
+  const rememberedRepositories = useAtomValue(preferencesAtom, (p) =>
+    project === null
+      ? undefined
+      : p.worktreeRepositoriesByProject[
+          scopedProjectKey({ environmentId: project.environmentId, projectId: project.id })
+        ],
+  );
   const repositorySelection = resolveWorktreeRepositorySelection(
-    { choices: repositories.choices, chosen: draft.repositories ?? undefined },
+    { choices: repositories.choices, chosen: draft.repositories ?? rememberedRepositories },
     m,
   );
 

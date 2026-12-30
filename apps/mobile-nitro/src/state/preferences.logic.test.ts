@@ -108,6 +108,7 @@ describe("decodePreferences", () => {
       labsWarningAccepted: true,
       useLastProjectForNewThreads: false,
       lastThreadProject: { environmentId: "env-1", projectId: "proj-1" },
+      worktreeRepositoriesByProject: { "env-1:proj-1": ["/shop/api"], "env-1:proj-2": [] },
       lastModelSelection: {
         instanceId: ProviderInstanceId.make("claudeAgent"),
         model: "fable",

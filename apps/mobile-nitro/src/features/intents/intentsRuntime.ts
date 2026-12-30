@@ -1,3 +1,4 @@
+import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import { atomCommandFailureMessage, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   EnvironmentId,
@@ -16,6 +17,7 @@ import { openAppLink } from "../../navigation/rootNavigation.ts";
 import { randomUUID, t3Platform } from "../../platform/native.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { startNewChat } from "../../state/newChat.ts";
+import { readPreferences } from "../../state/preferences.ts";
 import { readThreadCanSteer } from "../../state/threadRun.ts";
 import { waitForProject } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -209,6 +211,10 @@ async function perform(request: IntentRequest, expiresAt: number | undefined): P
       }
       if (expired()) return expiredReply();
       const threadId = ThreadId.make(randomUUID());
+      const tracked = new Set(project.trackedFolders?.map((folder) => folder.path));
+      const repositories = readPreferences().worktreeRepositoriesByProject[
+        scopedProjectKey(request)
+      ]?.filter((path) => tracked.has(path));
       const started = await startNewChat({
         draft: {
           threadId,
@@ -217,7 +223,7 @@ async function perform(request: IntentRequest, expiresAt: number | undefined): P
           workspaceMode: null,
           baseBranch: null,
           startFromOrigin: null,
-          repositories: null,
+          repositories: repositories ?? null,
         },
         text: request.text,
         attachments: [],
