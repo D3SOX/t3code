@@ -56,11 +56,13 @@ Use **Git actions** to commit, push and open a PR. **Settings → Source control
 
 ## Linked pull requests and watching
 
-Manage PRs in **Linked items**. Ask the parent agent to watch a PR or toggle the eye in thread details. Required checks passing, failures, approval requests, reviews, comments, conflicts and merge or closure can wake the agent. Updates also say when a review bot finishes its check, even without a review. Toggle off to stop watching without stopping the thread.
+Manage PRs in **Linked items**. Ask the parent agent to watch a PR or toggle the eye in thread details. Required checks passing, failures, approval requests, reviews, comments, conflicts and merge or closure can wake the agent. It also wakes once per commit when CI stands still: a required check still missing 15 minutes after the last job, or a run queued for 30. Updates also say when a review bot finishes its check, even without a review. Toggle off to stop watching without stopping the thread.
 
 Threads waiting on a watched PR appear under **Watching PRs** in the sidebar and never settle on their own. They leave the section when the agent resumes, or when they need your answer, approval or a look at a failure. Pinned and snoozed threads stay in their sections.
 
-Watching also ends on merge, close, Stop, settlement, archive, ten consecutive comment-only wakes or eight consecutive read failures. Unsupported hosts can save links without tracking status.
+If the server can't sign in to the host, for example because the keyring is locked after a reboot, the watch pauses. Linked items show the pause. It resumes by itself and reports what it missed.
+
+Watching also ends on merge, close, Stop, settlement, archive, ten consecutive comment-only wakes or eight consecutive reads that fail for another reason. Unsupported hosts can save links without tracking status.
 
 ## GitHub stacks
 

@@ -4,6 +4,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import {
   openFirstPullRequestListLines,
+  pausedPullRequestWatchLabel,
   threadPullRequestKeyOf,
   type PullRequestListLine,
 } from "@t3tools/client-runtime/thread-pull-requests";
@@ -82,6 +83,7 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
         )
       : null;
   const watching = open && link.watch !== undefined;
+  const watchPaused = watching ? pausedPullRequestWatchLabel(link, messages) : null;
   const additions = snapshot?.additions ?? 0;
   const deletions = snapshot?.deletions ?? 0;
   const term = changeRequestTermKind(
@@ -117,7 +119,7 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
               },
             )}`
           : undefined,
-        watching ? gt`watching` : undefined,
+        watching ? (watchPaused ?? gt`watching`) : undefined,
         checks === null
           ? undefined
           : snapshot?.checksState === "passing"
@@ -189,7 +191,13 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
             </View>
           ) : null}
           {watching ? (
-            <SymbolView name="eye" size={13} tintColorClassName="accent-foreground-muted" />
+            <SymbolView
+              name="eye"
+              size={13}
+              tintColorClassName={
+                watchPaused === null ? "accent-foreground-muted" : "accent-warning-foreground"
+              }
+            />
           ) : null}
           {checks ? (
             <SymbolView name={checks.icon} size={13} tintColorClassName={checks.tint} />
@@ -221,6 +229,11 @@ export const LinkedPullRequestRow = memo(function LinkedPullRequestRow(props: {
         >
           {snapshot?.title ?? gt`Waiting for host state`}
         </Text>
+        {watchPaused === null ? null : (
+          <Text className="text-xs text-warning-foreground" numberOfLines={2}>
+            {watchPaused}
+          </Text>
+        )}
       </View>
     </Pressable>
   );

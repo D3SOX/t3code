@@ -3123,7 +3123,14 @@ layer("GitHubPullRequestApi.layer", (it) => {
         "repos/acme/web/actions/runs?head_sha=abc123&per_page=100",
       );
       expect(runs).toEqual([
-        { pullRequestNumbers: [], id: 0, name: "queued", url: null, status: "pending" },
+        {
+          pullRequestNumbers: [],
+          id: 0,
+          name: "queued",
+          url: null,
+          status: "pending",
+          queued: true,
+        },
         { pullRequestNumbers: [], id: 1, name: "in_progress", url: null, status: "pending" },
         {
           pullRequestNumbers: [],
@@ -3753,6 +3760,51 @@ layer("GitHubPullRequestApi.layer", (it) => {
       expect(reported?.checks.filter((check) => check.status === "pending")).toEqual([]);
       // The required run replaces the other app's check of the same name.
       expect(reported?.checks).toHaveLength(nodes.length - 1);
+    }),
+  );
+
+  // GitHub answers an admin whom the protection does not bind with an empty rule.
+  it.effect("reads the required checks of a branch whose rule hides them from an admin", () =>
+    Effect.gen(function* () {
+      const answer = coreResponse({
+        baseRefName: "release/1.x",
+        baseRef: {
+          compare: null,
+          refUpdateRule: { requiresLinearHistory: false, requiredStatusCheckContexts: [] },
+          rules: null,
+        },
+        commits: {
+          nodes: [
+            {
+              commit: {
+                statusCheckRollup: {
+                  state: "SUCCESS",
+                  contexts: {
+                    nodes: [checkRun({ name: "lint", conclusion: "SUCCESS", isRequired: true })],
+                    pageInfo: lastPage,
+                  },
+                },
+              },
+            },
+          ],
+        },
+      });
+      const branch = {
+        protection: { required_status_checks: { contexts: ["lint", "e2e"], checks: [] } },
+      };
+      route(["branches/release%2F1.x", branch], ...detailRoutes(answer), [
+        "PullRequestChecks",
+        answer,
+      ]);
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const detail = yield* cli.getPullRequestDetail(pullRequestInput);
+      expect(detail.checksState).toBe("pending");
+      expect(detail.checks).toMatchObject([
+        { name: "lint", status: "success" },
+        { name: "e2e", status: "pending", required: true, unreported: true },
+      ]);
+      expect((yield* cli.getPullRequestChecks(pullRequestInput))?.checks).toEqual(detail.checks);
+      expect(restCallsTo("branches/")).toHaveLength(1);
     }),
   );
 

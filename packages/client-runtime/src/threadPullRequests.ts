@@ -1,6 +1,6 @@
 import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
-import { msg, select } from "gt-i18n";
+import { type M, msg, select } from "gt-i18n";
 import { graphemeCutIndex } from "@t3tools/shared/String";
 import {
   makeThreadPullRequests,
@@ -93,6 +93,13 @@ export function isBranchPullRequestLinkedElsewhere(
     linked.has(`${thread.projectId} ${key}`) &&
     !threadPullRequestsOf(thread).some((link) => threadPullRequestKeyOf(link) === key)
   );
+}
+
+/** Why a watch reads nothing for now, or null while it works. */
+export function pausedPullRequestWatchLabel(link: ThreadPullRequestLink, resolve: M) {
+  return link.watch?.credentialsMissingSince === undefined
+    ? null
+    : resolve(msg`Watch paused: the server can't sign in to ${{ host: link.host }}`);
 }
 
 export type PullRequestRankStatus = Pick<

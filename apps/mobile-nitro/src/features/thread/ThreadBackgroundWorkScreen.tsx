@@ -21,7 +21,10 @@ import {
   type SubagentThreadTarget,
   subagentThreadTarget,
 } from "@t3tools/client-runtime/state/thread-subagents";
-import { pullRequestAuthorPriority } from "@t3tools/client-runtime/thread-pull-requests";
+import {
+  pausedPullRequestWatchLabel,
+  pullRequestAuthorPriority,
+} from "@t3tools/client-runtime/thread-pull-requests";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -435,6 +438,7 @@ const WatchRow = memo(function WatchRow(props: {
       : null;
   const review = open && pr.reviewDecision ? m(REVIEW_LABELS[pr.reviewDecision]) : null;
   const note = conflict ?? review;
+  const watchPaused = pausedPullRequestWatchLabel(link, m);
   return (
     <Pressable
       onPress={() => props.onOpen(link)}
@@ -472,6 +476,11 @@ const WatchRow = memo(function WatchRow(props: {
             </Text>
           )}
         </View>
+        {watchPaused === null ? null : (
+          <Text fontSize={11} color={theme.warningForeground} numberOfLines={2}>
+            {watchPaused}
+          </Text>
+        )}
       </View>
       {checks === null ? null : (
         <Icon name={checks.icon} size={15} color={toneColor(theme, checks.tone)} />

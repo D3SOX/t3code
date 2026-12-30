@@ -21,6 +21,7 @@ import {
   toRepositoryReferences,
   toPullRequestWatchFingerprint,
   decodePullRequestFilesJson,
+  decodeUnfinishedWorkflowRunsJson,
   toFilesPatch,
   decodePullRequestStacksJson,
   LenientPullRequestList,
@@ -1458,11 +1459,51 @@ describe("head workflow runs", () => {
     const queued = { ...suite, status: "QUEUED", conclusion: null };
     expect(read([suite, queued])).toEqual({
       awaitingApproval: false,
-      unfinished: [{ pullRequestNumbers: [], id: 51531903326, name: "CI", url, status: "pending" }],
+      unfinished: [
+        {
+          pullRequestNumbers: [],
+          id: 51531903326,
+          name: "CI",
+          url,
+          status: "pending",
+          queued: true,
+        },
+      ],
     });
     expect(read([{ ...suite, conclusion: "ACTION_REQUIRED" }])).toEqual({
       awaitingApproval: true,
       unfinished: [],
     });
+  });
+
+  // GitHub creates no check for these, so the pull request looked green (OpenTubeX/OpenTubeX#4064).
+  it("reports a run that failed to start until a later run of its workflow", () => {
+    const runUrl = (id: number) => `https://github.com/acme/web/actions/runs/${id}`;
+    const failed = {
+      ...suite,
+      conclusion: "STARTUP_FAILURE",
+      workflowRun: { ...run, url: runUrl(20) },
+    };
+    const other = (id: number, name = "CI") => ({
+      ...suite,
+      workflowRun: { ...run, url: runUrl(id), workflow: { name } },
+    });
+    const expected = { pullRequestNumbers: [], id: 20, name: "CI", url: runUrl(20) };
+    expect(read([failed, other(19), other(21, "Lint")])?.unfinished).toEqual([
+      { ...expected, status: "failure" },
+    ]);
+    expect(read([failed, other(21)])?.unfinished).toEqual([]);
+
+    const rest = (...runs: ReadonlyArray<Record<string, unknown>>) =>
+      Result.getOrThrow(decodeUnfinishedWorkflowRunsJson(JSON.stringify({ workflow_runs: runs })));
+    const restFailed = {
+      id: 20,
+      name: "CI",
+      html_url: runUrl(20),
+      status: "completed",
+      conclusion: "startup_failure",
+    };
+    expect(rest(restFailed)).toEqual([{ ...expected, status: "failure" }]);
+    expect(rest(restFailed, { ...restFailed, id: 21, conclusion: "success" })).toEqual([]);
   });
 });

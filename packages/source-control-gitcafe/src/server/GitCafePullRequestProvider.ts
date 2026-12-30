@@ -284,6 +284,7 @@ export const make = Effect.gen(function* () {
             operation,
             reason: error.reason,
             detail: error.detail,
+            ...(error.credentialUnavailable && { credentialUnavailable: true }),
             cause: error,
           }),
       ),

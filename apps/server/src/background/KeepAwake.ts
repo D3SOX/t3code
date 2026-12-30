@@ -193,9 +193,9 @@ const backgroundWork = (sql: SqlClient.SqlClient) => sql`
 `;
 
 // An active run, background work, or a pull request watch with checks running (or unanswered
-// after a push). One waiting on a person must not hold: it can stay open for days. Payload filters
-// match their partial indexes; json_each throws on a payload that is not JSON, which would stop run
-// detection too.
+// after a push). One waiting on a person, for a review or a sign-in, must not hold: it can stay
+// open for days. Payload filters match their partial indexes; json_each throws on a payload that
+// is not JSON, which would stop run detection too.
 export const hasActiveWork = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ readonly active: number }>`
@@ -223,6 +223,7 @@ export const hasActiveWork = Effect.gen(function* () {
             WHERE json_type(link.value, '$.watch') = 'object'
               AND json_extract(link.value, '$.source') IS NOT 'stack-dismissed'
               AND IFNULL(json_extract(link.value, '$.watch.checksPending'), 1) = 1
+              AND json_extract(link.value, '$.watch.credentialsMissingSince') IS NULL
           )
       )
     ) AS active

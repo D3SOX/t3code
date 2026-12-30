@@ -5,6 +5,7 @@ import type { VcsStatusResult } from "@t3tools/contracts/git";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
+  pausedPullRequestWatchLabel,
   pullRequestListLines,
   resolveThreadPullRequestChains,
   threadPullRequestKeyOf,
@@ -73,6 +74,7 @@ function ThreadDetailsPrLinkRow({
       label={`#${link.number}${pr?.title ? `: ${pr.title}` : ""}`}
       onOpen={onOpen}
       onStopWatching={onStopWatching}
+      watchPaused={pausedPullRequestWatchLabel(link, m)}
       composerTarget={composerTarget}
       {...(onActed ? { onActed } : {})}
     />
@@ -109,7 +111,15 @@ function ThreadDetailsPrRows({
               watching: false,
             },
           });
-  const currentRow = <ThreadDetailsPrRow {...row} onStopWatching={stopWatching(currentLink)} />;
+  const m = useMessages();
+  const watchPaused = currentLink && pausedPullRequestWatchLabel(currentLink, m);
+  const currentRow = (
+    <ThreadDetailsPrRow
+      {...row}
+      onStopWatching={stopWatching(currentLink)}
+      watchPaused={watchPaused}
+    />
+  );
   const rest =
     currentLink === null
       ? []

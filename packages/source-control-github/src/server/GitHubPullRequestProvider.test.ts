@@ -484,12 +484,19 @@ it.effect("shows deployment reviewer holds without adding fork workflow approval
         status: "pending",
         description: "This workflow run has not finished.",
         url: "https://github.com/acme/web/actions/runs/202",
+        queued: true,
       },
       {
         name: "deploy",
         status: "action-required",
         description: "This job is waiting for its environment's reviewers.",
         url: "https://github.com/acme/web/actions/runs/203/job/9",
+      },
+      {
+        name: "E2E",
+        status: "failure",
+        description: "GitHub could not start this workflow run, so it ran no jobs.",
+        url: "https://github.com/acme/web/actions/runs/204",
       },
     ]);
     // Reading the checks alone keeps the same unfinished runs.
@@ -525,6 +532,7 @@ it.effect("shows deployment reviewer holds without adding fork workflow approval
               name: "CI",
               url: "https://github.com/acme/web/actions/runs/202",
               status: "pending",
+              queued: true,
             },
             {
               pullRequestNumbers: [],
@@ -532,6 +540,13 @@ it.effect("shows deployment reviewer holds without adding fork workflow approval
               name: "deploy",
               url: "https://github.com/acme/web/actions/runs/203/job/9",
               status: "action-required",
+            },
+            {
+              pullRequestNumbers: [],
+              id: 204,
+              name: "E2E",
+              url: "https://github.com/acme/web/actions/runs/204",
+              status: "failure",
             },
           ]),
         listWorkflowRunsRequiringApproval: () => Effect.succeed([]),

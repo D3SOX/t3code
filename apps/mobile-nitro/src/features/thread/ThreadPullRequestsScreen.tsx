@@ -17,6 +17,7 @@ import {
 } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import {
   openFirstPullRequestListLines,
+  pausedPullRequestWatchLabel,
   type PullRequestListLine,
   threadPullRequestKeyOf,
 } from "@t3tools/client-runtime/thread-pull-requests";
@@ -75,6 +76,7 @@ function LinkedPullRequestRow(props: {
   const { link, depth, stack } = props.line;
   const snapshot = link.snapshot;
   const status = snapshot === null ? null : pullRequestStatus(snapshot);
+  const watchPaused = isOpenLink(link) ? pausedPullRequestWatchLabel(link, m) : null;
   const row = (
     <Pressable
       onPress={() => props.onOpen(link)}
@@ -112,12 +114,21 @@ function LinkedPullRequestRow(props: {
             </View>
           ) : null}
           {isOpenLink(link) && link.watch !== undefined ? (
-            <Icon name="eye" size={13} color={theme.muted} />
+            <Icon
+              name="eye"
+              size={13}
+              color={watchPaused === null ? theme.muted : theme.warningForeground}
+            />
           ) : null}
         </View>
         <Text fontSize={16} fontWeight="medium" color={theme.foreground} numberOfLines={2}>
           {snapshot?.title ?? m(msg("Waiting for host state"))}
         </Text>
+        {watchPaused === null ? null : (
+          <Text fontSize={12} color={theme.warningForeground} numberOfLines={2}>
+            {watchPaused}
+          </Text>
+        )}
         <View layout={{ height: 1, marginTop: 6 }} style={{ background: theme.borderSubtle }} />
       </View>
     </Pressable>

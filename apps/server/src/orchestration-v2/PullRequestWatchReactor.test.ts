@@ -16,9 +16,11 @@ import {
   type PullRequestComment,
   type PullRequestDetail,
   PullRequestOperationError,
+  PullRequestUnavailableError,
 } from "@t3tools/contracts/pullRequest";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
 import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -1468,6 +1470,126 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
     }
     return { threadId, key, watch, snapshotSyncedAt };
   });
+
+  // OpenTubeX/OpenTubeX#4208: after a reboot gh has no token until the user unlocks the keyring.
+  it.effect("pauses while the host's credential is missing and delivers the news after", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const { threadId, watch: started } = yield* createWatchedThread("locked-keyring");
+      const provider = SourceControlProviderKind.make("github");
+      const signedOut = new PullRequestUnavailableError({
+        reason: "cli-unauthenticated",
+        provider,
+        requirement: "GitHub has no working credential for this host.",
+      });
+      const stuckKeyring = new PullRequestOperationError({
+        operation: "detail",
+        detail: "The GitHub CLI did not hand over a credential for github.com within 10 seconds.",
+        cause: new PullRequestProviderError({
+          provider,
+          operation: "getChangeRequest",
+          reason: "failed",
+          detail: "The GitHub CLI did not hand over a credential for github.com within 10 seconds.",
+          credentialUnavailable: true,
+        }),
+      });
+      let failure: PullRequestUnavailableError | PullRequestOperationError | null = null;
+      let comments: ReadonlyArray<PullRequestComment> = [];
+      const read = <A>(value: () => A) =>
+        Effect.suspend(() => (failure === null ? Effect.succeed(value()) : Effect.fail(failure)));
+      const host = Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        layerWatchSource({
+          watchFingerprint: () => read(() => ({ status: "same", remarks: "same" })),
+          detail: () =>
+            read(() =>
+              watchedPullRequestDetail({
+                projectId: ProjectId.make(`${threadId}-project`),
+                number: 7,
+                at: "2026-10-02T12:00:00.000Z",
+              }),
+            ),
+          activity: () =>
+            read(() => ({
+              comments,
+              commentCount: comments.length,
+              commentsTruncated: false,
+              reviewThreads: [],
+              commits: [],
+            })),
+        }),
+      );
+      const watch = Effect.map(
+        orchestrator.getThreadShell(threadId),
+        (thread) => thread?.pullRequests?.[0]?.watch,
+      );
+      const summaries = Effect.map(
+        orchestrator.getThreadRecords(threadId, ["messages"]),
+        ({ messages }) => messages.flatMap((message) => message.notification?.summary ?? []),
+      );
+      const sweepFor = Effect.fnUntraced(function* (
+        reactor: PullRequestWatchReactor.PullRequestWatchReactor["Service"],
+        sweeps: number,
+      ) {
+        for (let sweep = 0; sweep < sweeps; sweep++) {
+          yield* reactor.sweep;
+          yield* TestClock.adjust("2 minutes");
+        }
+      });
+
+      const before = yield* PullRequestWatchReactor.makeFromSource.pipe(Effect.provide(host));
+      yield* sweepFor(before, 1);
+      assert.isUndefined((yield* watch)?.credentialsMissingSince);
+
+      // The PC shuts down, a review lands, and the keyring is locked after the next boot.
+      comments = [
+        {
+          id: "review-while-off",
+          kind: "review",
+          author: { login: "reviewer", name: null, avatarUrl: null },
+          body: "Please rename this.",
+          createdAt: DateTime.formatIso(
+            DateTime.makeUnsafe(Date.parse(started.remarksThrough) + 1_000),
+          ),
+          url: null,
+          path: null,
+          reviewState: "CHANGES_REQUESTED",
+        },
+      ];
+      const after = yield* PullRequestWatchReactor.makeFromSource.pipe(Effect.provide(host));
+      failure = signedOut;
+      yield* sweepFor(after, 1);
+      const pausedSince = (yield* watch)?.credentialsMissingSince;
+      assert.isDefined(pausedSince);
+      failure = stuckKeyring;
+      yield* sweepFor(after, 5);
+      assert.deepEqual(yield* summaries, []);
+      failure = signedOut;
+      yield* sweepFor(after, 40);
+      // One notice for the whole pause, also across another restart.
+      const again = yield* PullRequestWatchReactor.makeFromSource.pipe(Effect.provide(host));
+      yield* sweepFor(again, 10);
+      assert.deepEqual(yield* summaries, ["#7: watch paused, the server cannot sign in"]);
+      assert.equal((yield* watch)?.credentialsMissingSince, pausedSince);
+
+      failure = null;
+      yield* sweepFor(again, 2);
+      assert.deepEqual(yield* summaries, [
+        "#7: watch paused, the server cannot sign in",
+        "#7: new comments",
+      ]);
+      const resumed = yield* watch;
+      assert.isDefined(resumed);
+      assert.isUndefined(resumed.credentialsMissingSince);
+      assert.isUndefined(resumed.credentialsMissingTold);
+
+      // A host T3 Code cannot browse at all still ends the watch.
+      failure = new PullRequestUnavailableError({ reason: "provider-unsupported", provider });
+      yield* sweepFor(again, 20);
+      assert.isUndefined(yield* watch);
+    }),
+  );
 
   // regression: #68065 one slow host held the wakes of every other thread until the pass ended
   it.effect("wakes a thread while another thread's pull request is still being read", () =>

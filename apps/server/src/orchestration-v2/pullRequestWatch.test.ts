@@ -789,6 +789,108 @@ describe("evaluatePullRequestWatch", () => {
     assert.deepEqual(finished.changes, [{ kind: "checks-passed", count: 5, required: true }]);
   });
 
+  describe("required checks that never report", () => {
+    const required = (name: string, status: PullRequestCheck["status"] = "pending") => ({
+      ...check(name, status),
+      required: true,
+    });
+    const missing = (name: string) => ({ ...required(name), url: null, unreported: true });
+    const job = (name: string, status: PullRequestCheck["status"], queued = false) => ({
+      ...check(name, status),
+      url: `${run(7)}/job/${name}`,
+      ...(queued && { queued }),
+    });
+    const lint = required("lint", "success");
+    /** Reads the same checks every two minutes, as sweeps do, and lists when each wake came. */
+    const sweeps = (
+      from: ThreadPullRequestWatch,
+      checks: ReadonlyArray<PullRequestCheck>,
+      minutes: number,
+      start = 0,
+      headSha = "aaaaaaaaaa",
+    ) => {
+      let current = from;
+      const wakes: Array<readonly [minute: number, change: unknown]> = [];
+      for (let minute = start; minute <= start + minutes; minute += 2) {
+        const report = evaluate(current, detail({ checks, headSha }), noRemarks, minute * 60_000);
+        for (const change of report.changes) wakes.push([minute, change]);
+        current = report.next;
+      }
+      return { wakes, watch: current };
+    };
+    const told = watch({ headSha: "aaaaaaaaaa", passed: true, passedChecks: ["lint"] });
+
+    it("names them once per head, and stops holding the thread", () => {
+      const checks = [lint, missing("e2e"), missing("Analyze (actions)")];
+      const { wakes, watch: after } = sweeps(told, checks, 180);
+      assert.deepEqual(wakes, [
+        [
+          16,
+          {
+            kind: "checks-stalled",
+            missing: [missing("e2e"), missing("Analyze (actions)")],
+            queued: [],
+            minutes: 16,
+          },
+        ],
+      ]);
+      assert.isFalse(after.checksPending);
+      // A push starts over, and the checks turning up afterwards is still news.
+      assert.deepEqual(
+        sweeps(after, checks, 60, 200, "bbbbbbbbbb").wakes.map(([minute]) => minute),
+        [216],
+      );
+      assert.deepEqual(
+        sweeps(
+          after,
+          checks.map(({ name }) => required(name, "success")),
+          0,
+          200,
+        ).wakes.map(([, change]) => change),
+        [{ kind: "checks-passed", count: 3, required: true }],
+      );
+    });
+
+    it("does not report an aggregate while the jobs it needs still run", () => {
+      const running = sweeps(told, [lint, missing("Tests"), job("server", "pending")], 180);
+      assert.deepEqual(running.wakes, []);
+      // The clock starts when the last job is done, not when the head was pushed.
+      const idle = sweeps(
+        running.watch,
+        [lint, missing("Tests"), job("server", "success")],
+        14,
+        182,
+      );
+      assert.deepEqual(idle.wakes, []);
+      const held = { ...job("deploy", "action-required"), required: false };
+      assert.notInclude(
+        sweeps(told, [lint, missing("Tests"), held], 180).wakes.map(
+          ([, change]) => (change as { kind: string }).kind,
+        ),
+        "checks-stalled",
+      );
+    });
+
+    // OpenTubeX/OpenTubeX#4064: one run sat in the queue for good while required checks never came.
+    it("gives a queue longer, then reports the run stuck in it", () => {
+      const stuck = { ...job("Validate Release Note", "pending", true), url: run(47899972968) };
+      assert.deepEqual(sweeps(told, [lint, missing("e2e"), stuck], 180).wakes, [
+        [30, { kind: "checks-stalled", missing: [missing("e2e")], queued: [stuck], minutes: 30 }],
+      ]);
+      assert.deepEqual(
+        sweeps(told, [lint, stuck], 180).wakes.map(([minute]) => minute),
+        [30],
+      );
+      // Another host's status says nothing about whether it still runs.
+      const bot = { ...check("review", "pending"), url: "https://bot.example" };
+      assert.deepEqual(
+        sweeps(told, [lint, missing("e2e"), bot], 180).wakes.map(([minute]) => minute),
+        [30],
+      );
+      assert.deepEqual(sweeps(told, [lint, bot], 180).wakes, []);
+    });
+  });
+
   it("deduplicates reordered checks and reports a rerun or later completed check", () => {
     const green = detail({
       checks: [{ ...check("lint", "success"), required: true }, check("iOS", "success")],
@@ -1513,6 +1615,50 @@ describe("pullRequestWatchMessage", () => {
     );
     assert.equal(message.notification.outcome, "failed");
     assert.equal(message.notification.summary, "#12: checks finished");
+  });
+
+  it("names the checks that never reported, and drops that news after a push", () => {
+    const e2e = { ...check("e2e", "pending"), url: null, required: true, unreported: true };
+    const stuck = { ...check("Release Note", "pending"), url: run(3), queued: true };
+    const read = detail({ checks: [e2e, stuck] });
+    const report = evaluate(
+      evaluate(watch(), read, noRemarks, 0).next,
+      read,
+      noRemarks,
+      45 * 60_000,
+    );
+    const link = {
+      host: "github.com",
+      repository: "o/r",
+      number: 12,
+      url: "https://github.com/o/r/pull/12",
+    };
+    const wake = pullRequestWatchMessage({
+      ...link,
+      baseBranch: "main",
+      headSha: "aaaaaaaaaa",
+      report,
+    });
+    assert.include(wake.text, "Required checks have not reported on aaaaaaa after 45 minutes");
+    assert.include(wake.text, "\n  - e2e\n");
+    assert.include(wake.text, `\n  - Release Note ${run(3)}\n`);
+    assert.equal(wake.notification.summary, "#12: checks not starting");
+    const queued: OrchestrationV2ConversationMessage = {
+      createdBy: "agent",
+      creationSource: "server",
+      id: MessageId.make("message:pr-watch:stalled"),
+      threadId: ThreadId.make("thread-stalled"),
+      runId: null,
+      nodeId: null,
+      role: "user",
+      text: wake.text,
+      attachments: [],
+      streaming: false,
+      createdAt: DateTime.makeUnsafe(0),
+      updatedAt: DateTime.makeUnsafe(0),
+      notification: wake.notification,
+    };
+    assert.isNull(refreshQueuedPullRequestMessage(queued, link, "bbbbbbbbbb"));
   });
 
   it("says a finished review check means the reviewer is done", () => {

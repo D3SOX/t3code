@@ -2688,6 +2688,7 @@
   "24ad1d8afab5ea75": "Rosé",
   "10fc810bc2db5c6f": [["term", "select", { "cr": "Änderungsanfragen im Stack", "mr": "Merge Requests im Stack", "other": "Pull Requests im Stack" }], ": ", ["count"]],
   "14068ea29f98b30d": [["term", "select", { "cr": "Änderungsanfragen", "mr": "Merge Requests", "other": "Pull Requests" }], ": ", ["count"]],
+  "ab94ba5b88769c13": ["Beobachtung pausiert: Der Server kann sich nicht bei ", ["host"], " anmelden"],
   "7a50043b4414337b": "Computer",
   "196f10d90dcf0729": "Werkzeuge",
   "ae6274867c074936": "Rakete",
@@ -5237,6 +5238,7 @@
     ]
   ],
   "29271645ae45d161": ["Beobachtung von #", ["number"], " beenden"],
+  "51b81400f40bc444": "Sie läuft von selbst weiter, sobald die Anmeldung wieder funktioniert. Zum Beenden klicken.",
   "4d9d14fdf6313400": [["term", "select", { "cr": "Änderungsanfrage mergen?", "mr": "Merge Request mergen?", "other": "Pull Request mergen?" }]],
   "2dd3fb51c232f8b1": ["Dadurch wird #", ["number"], " per ", ["method", "select", { "fastForward": "Fast-Forward", "merge": "Merge", "other": "Merge", "rebase": "Rebase", "squash": "Squash" }], " zusammengeführt."],
   "a6ec8d86cc659ddc": ["Merge-Konflikte mit ", { "i": 1, "v": "v" }],
@@ -7910,6 +7912,7 @@
   "6e494a3d9c29d14a": "Kleinste angezeigt",
   "331f996f662b518c": "Wartet auf Review",
   "4fc09b0b8e318d50": ["Konflikte mit ", ["baseBranch"]],
+  "84f3fd36ae659277": "Sie läuft von selbst weiter, sobald die Anmeldung wieder funktioniert.",
   "d967b0104ee266d8": "Hat Konflikte",
   "00fa39796ba143d1": "Läuft",
   "9ebfbb25fac124f7": "Wartet auf Aktion",

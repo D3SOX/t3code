@@ -100,6 +100,7 @@ import {
   buildReviewerRequest,
   decodeCommitFilesJson,
   decodeWorkflowRunsJson,
+  decodeRequiredCheckContexts,
   decodeUnfinishedWorkflowRunsJson,
   toHeadWorkflowRuns,
   toPullRequestChecksRead,
@@ -2078,6 +2079,53 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  const requiredContexts = yield* Cache.make({
+    capacity: 256,
+    timeToLive: "5 minutes",
+    lookup: (key: string) => {
+      const [, host = "", repository = "", branch = ""] = key.split("\0");
+      return restRead({
+        cwd: "",
+        host,
+        operation: "getRequiredCheckContexts",
+        path: `repos/${repository}/branches/${encodeURIComponent(branch)}`,
+        decode: decodeRequiredCheckContexts,
+      }).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+    },
+  });
+  /**
+   * GitHub empties `refUpdateRule` of the required checks for an admin the branch protection does
+   * not bind, although it still marks a reported check as required. The branch itself names them.
+   */
+  const withRequiredContexts = Effect.fn("GitHubPullRequestApi.withRequiredContexts")(function* <
+    A extends {
+      readonly state?: string;
+      readonly baseRefName: string;
+      readonly baseRef: {
+        readonly refUpdateRule?: {
+          readonly requiredStatusCheckContexts: ReadonlyArray<string | null> | null;
+        } | null;
+      } | null;
+    },
+  >(input: { readonly host: string; readonly repository: string }, pr: A) {
+    const rule = pr.baseRef?.refUpdateRule;
+    if (pr.state !== "OPEN" || !rule || (rule.requiredStatusCheckContexts?.length ?? 0) > 0) {
+      return pr;
+    }
+    const { owner, name } = parseRepositorySelector(input.repository);
+    const { fingerprint } = yield* api.credential(normalizeHost(input.host));
+    const requiredStatusCheckContexts = yield* Cache.get(
+      requiredContexts,
+      [fingerprint, input.host, `${owner}/${name}`, pr.baseRefName].join("\0"),
+    );
+    return requiredStatusCheckContexts.length === 0
+      ? pr
+      : {
+          ...pr,
+          baseRef: { ...pr.baseRef, refUpdateRule: { ...rule, requiredStatusCheckContexts } },
+        };
+  });
+
   const readBranchRules = Effect.fn("GitHubPullRequestApi.readBranchRules")(function* (
     target: Parameters<typeof graphql>[0] & { readonly repository: string },
     branch: string,
@@ -2197,6 +2245,14 @@ export const make = Effect.gen(function* () {
       })
       .pipe(
         toleratingRefusedCheckSuites(decodePullRequestChecks),
+        Effect.flatMap((result) => {
+          const pr = result.repository?.pullRequest;
+          return pr == null
+            ? Effect.succeed(result)
+            : withRequiredContexts(input, pr).pipe(
+                Effect.map((pullRequest) => ({ repository: { pullRequest } })),
+              );
+        }),
         Effect.map(toPullRequestChecksRead),
         // The detail read knows what to show, and remembers the refusal.
         Effect.catchIf(isRefusedCheckContexts, () => Effect.succeed(null)),
@@ -2304,6 +2360,15 @@ export const make = Effect.gen(function* () {
         });
         result = {
           repository: { ...repository, pullRequest: { ...pr, baseRef: { ...pr.baseRef, rules } } },
+        };
+      }
+      const current = result.repository?.pullRequest;
+      if (result.repository && current && "mergeStateStatus" in current) {
+        result = {
+          repository: {
+            ...result.repository,
+            pullRequest: yield* withRequiredContexts(input, current),
+          },
         };
       }
       const first = toPullRequestCheckContextsPage(result);
@@ -2662,7 +2727,9 @@ export const make = Effect.gen(function* () {
           ...(result.repository == null ? {} : { repositoryVisible: true }),
         });
       }
-      return pullRequest;
+      return "headRefOid" in pullRequest
+        ? yield* withRequiredContexts(input, pullRequest)
+        : pullRequest;
     },
   );
 

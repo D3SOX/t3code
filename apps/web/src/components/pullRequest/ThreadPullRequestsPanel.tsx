@@ -13,6 +13,7 @@ import {
   type LinkedPullRequestSort,
   type PullRequestListLine,
   type PullRequestRankStatus,
+  pausedPullRequestWatchLabel,
   pullRequestListLines,
   resolveThreadPullRequestChains,
   sortPullRequestListLines,
@@ -181,6 +182,7 @@ function LinkRowImpl({
   const { checksState, reviewDecision, additions, deletions, author, updatedAt } =
     linkedPullRequestRowDetails(summary, snapshot);
   const watching = link.watch !== undefined;
+  const watchPaused = pausedPullRequestWatchLabel(link, resolve);
   const linkHost =
     sourceControlClients.findByChangeRequestUrl(link.url) ?? UNKNOWN_SOURCE_CONTROL_CLIENT;
   const linkHostActions = linkHost.changeRequestActions;
@@ -301,15 +303,26 @@ function LinkRowImpl({
                   <SharedTooltipTrigger
                     render={<span className="inline-flex shrink-0" />}
                     label={
-                      <>
-                        <T>
-                          Watching: the agent wakes when checks finish, someone comments, or the
-                          branch conflicts
-                        </T>
-                      </>
+                      watchPaused === null ? (
+                        <>
+                          <T>
+                            Watching: the agent wakes when checks finish, someone comments, or the
+                            branch conflicts
+                          </T>
+                        </>
+                      ) : (
+                        <span className="flex flex-col gap-0.5">
+                          <span>{watchPaused}</span>
+                          <span>{gt`It resumes by itself once the sign-in works.`}</span>
+                        </span>
+                      )
                     }
                   >
-                    <EyeIcon role="img" aria-label={gt`Watching`} className="size-3.5" />
+                    <EyeIcon
+                      role="img"
+                      aria-label={watchPaused ?? gt`Watching`}
+                      className={cn("size-3.5", watchPaused !== null && "text-warning-foreground")}
+                    />
                   </SharedTooltipTrigger>
                 ) : null}
                 {checksState ? <ChecksGlyph state={checksState} /> : null}

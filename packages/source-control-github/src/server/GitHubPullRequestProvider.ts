@@ -151,6 +151,10 @@ function gitHubProviderFailure(
       };
     case "GitHubApiNotFoundError":
       return { reason: "not-found", accessHint: error.accessHint };
+    case "GitHubCliTimeoutError":
+    case "GitHubCliFailedError":
+    case "GitHubCliOutdatedError":
+      return { reason: "failed", credentialUnavailable: true };
     default:
       return { reason: "failed" };
   }
@@ -205,29 +209,37 @@ function withWorkflowApprovals(
   ];
 }
 
-// GitHub adds a run's check runs only as its jobs start, so a queued run can have none yet.
+// GitHub adds a run's check runs only as its jobs start, so a queued run can have none yet and one
+// that failed to start never gets any.
 function withUnfinishedWorkflowRuns(
   checks: ReadonlyArray<PullRequestCheck>,
   runs: ReadonlyArray<GitHubUnfinishedWorkflowRun>,
 ): ReadonlyArray<PullRequestCheck> {
+  const shownRunIds = new Set<number>();
   const runningRunIds = new Set<number>();
   for (const check of checks) {
-    if (check.status !== "pending" && check.status !== "action-required") continue;
     const id = workflowRunIdOf(check.url);
-    if (id !== null) runningRunIds.add(Number(id));
+    if (id === null) continue;
+    shownRunIds.add(Number(id));
+    if (check.status === "pending" || check.status === "action-required") {
+      runningRunIds.add(Number(id));
+    }
   }
   return [
     ...checks,
     ...runs
-      .filter((run) => !runningRunIds.has(run.id))
+      .filter((run) => !(run.status === "failure" ? shownRunIds : runningRunIds).has(run.id))
       .map((run): PullRequestCheck => ({
         name: run.name,
         status: run.status,
         description:
           run.status === "action-required"
             ? "This job is waiting for its environment's reviewers."
-            : "This workflow run has not finished.",
+            : run.status === "failure"
+              ? "GitHub could not start this workflow run, so it ran no jobs."
+              : "This workflow run has not finished.",
         url: run.url,
+        ...(run.queued ? { queued: true } : {}),
       })),
   ];
 }
