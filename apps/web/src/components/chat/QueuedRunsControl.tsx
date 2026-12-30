@@ -9,7 +9,7 @@ import {
   useScheduledTaskTitle,
   TimelineRowTimestamp,
 } from "./UserMessagePresentation";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -129,14 +129,21 @@ export function QueuedRunsControl({
   const resume = useAtomCommand(threadEnvironment.resumeThreadQueue);
   const [expanded, setExpanded] = useState(true);
   const queueListId = useId();
-  const [busyRunId, setBusyRunId] = useState<RunId | null>(null);
+  const threadKey = scopedThreadKey(props);
+  const pendingRef = useRef(new Map<string, RunId>());
+  const [pending, setPending] = useState<ReadonlyMap<string, RunId>>(() => new Map());
+  const busyRunId = pending.get(threadKey) ?? null;
+  const setBusyRunId = (runId: RunId | null) => {
+    if (runId === null) pendingRef.current.delete(threadKey);
+    else pendingRef.current.set(threadKey, runId);
+    setPending(new Map(pendingRef.current));
+  };
   const [dragState, setDragState] = useState<{
     readonly runId: RunId;
     readonly insertIndex: number | null;
   } | null>(null);
   // Arm from the grip to prevent accidental text drags from reordering queued runs.
   const dragArmedRunIdRef = useRef<RunId | null>(null);
-  const steerInFlightRef = useRef(false);
   // Run-only acknowledgements can resurrect pending rows after cancellation or startup.
   const acknowledgedMessageIds = new Set((projection?.messages ?? []).map((message) => message.id));
   const queuedImageAttachmentResources = queuedImageResources(projection);
@@ -226,8 +233,7 @@ export function QueuedRunsControl({
     const startsOwnTurn = queued.some(
       (entry) => entry.run.id === queuedRunId && entry.startsOwnTurn,
     );
-    if (!canSendRun(startsOwnTurn) || steerInFlightRef.current) return;
-    steerInFlightRef.current = true;
+    if (!canSendRun(startsOwnTurn) || pendingRef.current.has(threadKey)) return;
     setBusyRunId(queuedRunId);
     const result = workflow?.canSendNow
       ? await resume({
@@ -245,7 +251,6 @@ export function QueuedRunsControl({
             },
           })
         : null;
-    steerInFlightRef.current = false;
     setBusyRunId(null);
     if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);

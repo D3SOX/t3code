@@ -15,7 +15,7 @@ Agents such as Claude Code and Codex can send telemetry of their own. T3 Code pa
 
 ## Agent activity for mobile notifications
 
-If you use T3 Connect, **Settings → Sharing & access → Publish agent activity** sends project and thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./mobile-notifications.md). Turn it off on the host if you don't want it.
+If you use T3 Connect, **Settings → Sharing & access → Publish agent activity** sends project and thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./remote-access.md#mobile-notifications). Turn it off on the host if you don't want it.
 
 ## Export diagnostics to your own OpenTelemetry receiver
 
